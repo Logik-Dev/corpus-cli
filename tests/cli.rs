@@ -982,8 +982,14 @@ fn domain_list_prints_sorted_fiches() {
     let stdout = String::from_utf8_lossy(&out.stdout);
     let lines: Vec<&str> = stdout.lines().collect();
     assert_eq!(lines.len(), 2, "stdout: {stdout}");
-    assert!(lines[0].starts_with("alpha\t2026-12-01"), "stdout: {stdout}");
-    assert!(lines[1].starts_with("semis\t2026-12-13"), "stdout: {stdout}");
+    assert!(
+        lines[0].starts_with("alpha\t2026-12-01"),
+        "stdout: {stdout}"
+    );
+    assert!(
+        lines[1].starts_with("semis\t2026-12-13"),
+        "stdout: {stdout}"
+    );
 }
 
 #[test]
@@ -1175,9 +1181,7 @@ fn check_accepts_wrapped_invariant_with_test() {
 /// Spec `S-0001` liée à `I-0001`, plus des tickets `(slug, statut)` numérotés
 /// `T-0001`, `T-0002`… ; `releases` est le bloc YAML déjà rendu ("" = aucun).
 fn seed_delivery(f: &Fixture, spec_statut: &str, tickets: &[(&str, &str)], releases: &str) {
-    let ids: Vec<String> = (1..=tickets.len())
-        .map(|n| format!("T-{n:04}"))
-        .collect();
+    let ids: Vec<String> = (1..=tickets.len()).map(|n| format!("T-{n:04}")).collect();
     let list = if ids.is_empty() {
         "[]".to_string()
     } else {
@@ -1309,7 +1313,15 @@ fn ticket_on_released_spec_reopens_it_and_records_type() {
 fn ticket_rejects_unknown_type() {
     let f = Fixture::new("git");
     seed_delivery(&f, "validee", &[], "");
-    let out = f.semis(&["ticket", "--spec", "S-0001", "--titre", "X", "--type", "regression"]);
+    let out = f.semis(&[
+        "ticket",
+        "--spec",
+        "S-0001",
+        "--titre",
+        "X",
+        "--type",
+        "regression",
+    ]);
     assert!(!out.status.success());
 }
 

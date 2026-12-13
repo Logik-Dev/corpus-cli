@@ -29,13 +29,13 @@ pub fn run(repo: &Repo) -> Result<()> {
     let mut max_by_kind: BTreeMap<Kind, u32> = BTreeMap::new();
     for doc in &docs {
         let prefix = format!("{}-", doc.kind().prefix());
-        if let Some(rest) = doc.id().strip_prefix(&prefix) {
-            if let Ok(number) = rest.parse::<u32>() {
-                max_by_kind
-                    .entry(doc.kind())
-                    .and_modify(|max| *max = (*max).max(number))
-                    .or_insert(number);
-            }
+        if let Some(rest) = doc.id().strip_prefix(&prefix)
+            && let Ok(number) = rest.parse::<u32>()
+        {
+            max_by_kind
+                .entry(doc.kind())
+                .and_modify(|max| *max = (*max).max(number))
+                .or_insert(number);
         }
     }
 
@@ -115,14 +115,14 @@ pub fn run(repo: &Repo) -> Result<()> {
             let mut entries: Vec<String> = Vec::new();
             for entry in &spec.tickets {
                 let mut mapped = entry.clone();
-                if let Some(list) = renamed_by_old.get(entry) {
-                    if let Some(renamed) = list.iter().find(|renamed| {
+                if let Some(list) = renamed_by_old.get(entry)
+                    && let Some(renamed) = list.iter().find(|renamed| {
                         !assigned.contains(&renamed.path)
                             && renamed.spec.as_deref() == Some(path.as_str())
-                    }) {
-                        assigned.insert(renamed.path.clone());
-                        mapped = renamed.new_id.clone();
-                    }
+                    })
+                {
+                    assigned.insert(renamed.path.clone());
+                    mapped = renamed.new_id.clone();
                 }
                 entries.push(mapped);
             }

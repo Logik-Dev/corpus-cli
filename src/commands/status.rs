@@ -17,20 +17,22 @@ pub fn run(repo: &Repo, reference: &str, new_status: &str, force: bool) -> Resul
             "le statut `{new_status}` est déduit : il est posé par `semis release` ou par la création d'un ticket"
         );
     }
-    if let Meta::Ticket(ticket) = &doc.meta {
-        if from == "fait" && new_status == "todo" && is_released(repo, &docs, ticket) {
-            bail!("ticket livré : un correctif passe par un nouveau ticket, pas par une réouverture");
-        }
+    if let Meta::Ticket(ticket) = &doc.meta
+        && from == "fait"
+        && new_status == "todo"
+        && is_released(repo, &docs, ticket)
+    {
+        bail!("ticket livré : un correctif passe par un nouveau ticket, pas par une réouverture");
     }
     if !allowed(doc.kind(), from, new_status, force) {
         bail!("transition refusée: {from} -> {new_status}");
     }
-    if doc.kind() == Kind::Idea && new_status == "promue" {
-        if let Meta::Idea(idea) = &doc.meta {
-            if idea.spec.is_none() {
-                bail!("utilise `semis promote` pour lier une spec avant le statut `promue`");
-            }
-        }
+    if doc.kind() == Kind::Idea
+        && new_status == "promue"
+        && let Meta::Idea(idea) = &doc.meta
+        && idea.spec.is_none()
+    {
+        bail!("utilise `semis promote` pour lier une spec avant le statut `promue`");
     }
 
     let text = std::fs::read_to_string(&doc.path)?;
@@ -69,16 +71,17 @@ fn is_released(repo: &Repo, docs: &[Document], ticket: &Ticket) -> bool {
 
 pub fn allowed(kind: Kind, from: &str, to: &str, force: bool) -> bool {
     match kind {
-        Kind::Idea => match (from, to) {
-            ("graine", "mure") | ("mure", "promue") => true,
-            (_, "abandonnee") => true,
-            _ => false,
-        },
-        Kind::Spec => match (from, to) {
-            ("brouillon", "validee") | ("validee", "en-cours") | ("en-cours", "livree") => true,
-            (_, "abandonnee") => true,
-            _ => false,
-        },
+        Kind::Idea => matches!(
+            (from, to),
+            ("graine", "mure") | ("mure", "promue") | (_, "abandonnee")
+        ),
+        Kind::Spec => matches!(
+            (from, to),
+            ("brouillon", "validee")
+                | ("validee", "en-cours")
+                | ("en-cours", "livree")
+                | (_, "abandonnee")
+        ),
         Kind::Ticket => match (from, to) {
             ("todo", "doing")
             | ("doing", "bloque")

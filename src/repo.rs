@@ -78,10 +78,10 @@ impl Repo {
             if doc.kind() != kind {
                 continue;
             }
-            if let Some(rest) = doc.id().strip_prefix(&prefix) {
-                if let Ok(number) = rest.parse::<u32>() {
-                    max = max.max(number);
-                }
+            if let Some(rest) = doc.id().strip_prefix(&prefix)
+                && let Ok(number) = rest.parse::<u32>()
+            {
+                max = max.max(number);
             }
         }
         Ok(format!("{}-{:04}", kind.prefix(), max + 1))

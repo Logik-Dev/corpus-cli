@@ -81,13 +81,13 @@ pub fn check(repo: &Repo) -> Result<Report> {
                 if let Some(spec_path) = &idea.spec {
                     match by_path.get(spec_path) {
                         Some(spec_doc) if spec_doc.kind() == Kind::Spec => {
-                            if let Meta::Spec(spec) = &spec_doc.meta {
-                                if spec.idee != path {
-                                    errors.push(format!(
-                                        "{}: spec {} ne pointe pas vers cette idée",
-                                        path, spec_path
-                                    ));
-                                }
+                            if let Meta::Spec(spec) = &spec_doc.meta
+                                && spec.idee != path
+                            {
+                                errors.push(format!(
+                                    "{}: spec {} ne pointe pas vers cette idée",
+                                    path, spec_path
+                                ));
                             }
                         }
                         Some(_) => {
@@ -105,13 +105,9 @@ pub fn check(repo: &Repo) -> Result<Report> {
                     } else {
                         match by_id.get(target) {
                             Some(doc) if doc.kind() == Kind::Idea => {}
-                            Some(_) => errors.push(format!(
-                                "{}: suite_de {} n'est pas une idée",
-                                path, target
-                            )),
-                            None => {
-                                errors.push(format!("{}: suite_de absente {}", path, target))
-                            }
+                            Some(_) => errors
+                                .push(format!("{}: suite_de {} n'est pas une idée", path, target)),
+                            None => errors.push(format!("{}: suite_de absente {}", path, target)),
                         }
                     }
                 }
@@ -129,13 +125,13 @@ pub fn check(repo: &Repo) -> Result<Report> {
                 }
                 match by_path.get(&spec.idee) {
                     Some(idea_doc) if idea_doc.kind() == Kind::Idea => {
-                        if let Meta::Idea(idea) = &idea_doc.meta {
-                            if idea.spec.as_deref() != Some(path.as_str()) {
-                                errors.push(format!(
-                                    "{}: lien aller-retour manquant vers {}",
-                                    path, spec.idee
-                                ));
-                            }
+                        if let Meta::Idea(idea) = &idea_doc.meta
+                            && idea.spec.as_deref() != Some(path.as_str())
+                        {
+                            errors.push(format!(
+                                "{}: lien aller-retour manquant vers {}",
+                                path, spec.idee
+                            ));
                         }
                     }
                     Some(_) => errors.push(format!("{}: {} n'est pas une idée", path, spec.idee)),
@@ -144,13 +140,13 @@ pub fn check(repo: &Repo) -> Result<Report> {
                 for ticket_id in &spec.tickets {
                     match by_id.get(ticket_id) {
                         Some(ticket_doc) if ticket_doc.kind() == Kind::Ticket => {
-                            if let Meta::Ticket(ticket) = &ticket_doc.meta {
-                                if ticket.spec != path {
-                                    errors.push(format!(
-                                        "{}: le ticket {} pointe vers {}",
-                                        path, ticket_id, ticket.spec
-                                    ));
-                                }
+                            if let Meta::Ticket(ticket) = &ticket_doc.meta
+                                && ticket.spec != path
+                            {
+                                errors.push(format!(
+                                    "{}: le ticket {} pointe vers {}",
+                                    path, ticket_id, ticket.spec
+                                ));
                             }
                         }
                         Some(_) => {
@@ -168,13 +164,13 @@ pub fn check(repo: &Repo) -> Result<Report> {
                             path, release.date
                         ));
                     }
-                    if let Some(previous) = previous_date {
-                        if release.date < previous {
-                            errors.push(format!(
-                                "{}: dates de livraison non croissantes ({} après {})",
-                                path, release.date, previous
-                            ));
-                        }
+                    if let Some(previous) = previous_date
+                        && release.date < previous
+                    {
+                        errors.push(format!(
+                            "{}: dates de livraison non croissantes ({} après {})",
+                            path, release.date, previous
+                        ));
                     }
                     previous_date = Some(release.date);
                     for ticket_id in &release.tickets {
@@ -242,13 +238,13 @@ pub fn check(repo: &Repo) -> Result<Report> {
             Meta::Ticket(ticket) => {
                 match by_path.get(&ticket.spec) {
                     Some(spec_doc) if spec_doc.kind() == Kind::Spec => {
-                        if let Meta::Spec(spec) = &spec_doc.meta {
-                            if !spec.tickets.contains(&ticket.id) {
-                                errors.push(format!(
-                                    "{}: la spec {} ne liste pas ce ticket",
-                                    path, ticket.spec
-                                ));
-                            }
+                        if let Meta::Spec(spec) = &spec_doc.meta
+                            && !spec.tickets.contains(&ticket.id)
+                        {
+                            errors.push(format!(
+                                "{}: la spec {} ne liste pas ce ticket",
+                                path, ticket.spec
+                            ));
                         }
                     }
                     Some(_) => errors.push(format!("{}: {} n'est pas une spec", path, ticket.spec)),
@@ -391,10 +387,7 @@ fn check_domains(repo: &Repo, errors: &mut Vec<String>, warnings: &mut Vec<Strin
         for block in blocks {
             let text = block.join(" ");
             if !text.contains("test :") {
-                warnings.push(format!(
-                    "{rel_path}: invariant sans test : {}",
-                    text.trim()
-                ));
+                warnings.push(format!("{rel_path}: invariant sans test : {}", text.trim()));
             }
         }
     }

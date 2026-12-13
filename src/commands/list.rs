@@ -13,10 +13,10 @@ pub fn run(repo: &Repo, args: ListArgs) -> Result<()> {
     let mut docs = repo.docs()?;
     docs.sort_by(|a, b| a.kind().cmp(&b.kind()).then_with(|| a.id().cmp(b.id())));
     for doc in docs {
-        if let Some(statut) = &args.statut {
-            if doc.statut() != statut {
-                continue;
-            }
+        if let Some(statut) = &args.statut
+            && doc.statut() != statut
+        {
+            continue;
         }
         if let Some(tag) = &args.tag {
             let matched = match &doc.meta {

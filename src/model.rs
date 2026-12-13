@@ -169,11 +169,7 @@ pub struct Ticket {
     pub titre: String,
     pub statut: TicketStatus,
     pub spec: String,
-    #[serde(
-        rename = "type",
-        default,
-        skip_serializing_if = "TicketType::is_tache"
-    )]
+    #[serde(rename = "type", default, skip_serializing_if = "TicketType::is_tache")]
     pub ticket_type: TicketType,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub projet: Option<String>,
@@ -335,8 +331,7 @@ mod tests {
             spec.releases[1].date,
             chrono::NaiveDate::from_ymd_opt(2026, 12, 19).unwrap()
         );
-        let back: Spec =
-            serde_yaml::from_str(&serde_yaml::to_string(&spec).unwrap()).unwrap();
+        let back: Spec = serde_yaml::from_str(&serde_yaml::to_string(&spec).unwrap()).unwrap();
         assert_eq!(back.releases, spec.releases);
     }
 
