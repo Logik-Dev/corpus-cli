@@ -23,7 +23,7 @@ pub mod ticket;
 
 pub fn preflight(repo: &Repo, allow_dirty: bool, offline: bool) -> Result<()> {
     if Vcs::detect(repo.path()).is_none() {
-        bail!("not a git/jj repository: the hub must be versioned");
+        bail!("not a git repository: the hub must be versioned");
     }
     if !offline {
         // Best-effort : un dépôt sans upstream (ou une panne réseau) ne doit

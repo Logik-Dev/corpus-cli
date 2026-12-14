@@ -24,7 +24,6 @@
             cargoLock.lockFile = ./Cargo.lock;
             nativeCheckInputs = with pkgs; [
               git
-              jujutsu
             ];
           };
         in
@@ -49,7 +48,6 @@
               cargo
               clippy
               git
-              jujutsu
               nixfmt
               rust-analyzer
               rustc

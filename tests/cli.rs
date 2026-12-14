@@ -48,21 +48,6 @@ impl Fixture {
                 run(&fixture.dir, "git", &["add", "."]);
                 run(&fixture.dir, "git", &["commit", "-qm", "init"]);
             }
-            "jj" => {
-                run(&fixture.dir, "jj", &["git", "init", "--colocate"]);
-                run(
-                    &fixture.dir,
-                    "jj",
-                    &["config", "set", "--repo", "user.email", "test@example.com"],
-                );
-                run(
-                    &fixture.dir,
-                    "jj",
-                    &["config", "set", "--repo", "user.name", "Test"],
-                );
-                std::fs::write(fixture.dir.join("README.md"), "test\n").unwrap();
-                run(&fixture.dir, "jj", &["commit", "-m", "init"]);
-            }
             "bare" => {}
             other => panic!("unknown fixture kind: {other}"),
         }
@@ -99,25 +84,6 @@ impl Fixture {
 
     fn git_log(&self) -> String {
         String::from_utf8_lossy(&run(&self.dir, "git", &["log", "--format=%s"]).stdout).into_owned()
-    }
-
-    fn jj_log(&self) -> String {
-        String::from_utf8_lossy(
-            &run(
-                &self.dir,
-                "jj",
-                &[
-                    "log",
-                    "--no-graph",
-                    "-r",
-                    "all()",
-                    "-T",
-                    "description.first_line() ++ \"\\n\"",
-                ],
-            )
-            .stdout,
-        )
-        .into_owned()
     }
 }
 
@@ -200,24 +166,8 @@ fn new_without_vcs_fails_cleanly() {
     let out = f.semis(&["new", "Sans VCS"]);
     assert!(!out.status.success());
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("git/jj"), "stderr: {stderr}");
+    assert!(stderr.contains("git repository"), "stderr: {stderr}");
     assert!(!stderr.contains("panicked"), "stderr: {stderr}");
-}
-
-#[test]
-fn new_commits_with_jj() {
-    let f = Fixture::new("jj");
-    let out = f.semis(&["new", "Avec jj"]);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(
-        f.jj_log().contains("idea(I-0001): Avec jj"),
-        "log: {}",
-        f.jj_log()
-    );
 }
 
 #[test]
