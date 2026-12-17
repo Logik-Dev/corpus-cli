@@ -5,7 +5,7 @@ use crate::commands::{find, relative};
 use crate::model::Meta;
 use crate::repo::Repo;
 
-pub fn run(repo: &Repo, reference: &str, json_out: bool) -> Result<()> {
+pub fn output(repo: &Repo, reference: &str, json_out: bool) -> Result<String> {
     let docs = repo.documents()?;
     let doc = find(&docs, reference).ok_or_else(|| anyhow!("introuvable: {reference}"))?;
     let text = std::fs::read_to_string(&doc.path)?;
@@ -32,11 +32,12 @@ pub fn run(repo: &Repo, reference: &str, json_out: bool) -> Result<()> {
                 "body": text,
             }),
         };
-        println!("{}", serde_json::to_string(&value)?);
-        return Ok(());
+        return Ok(serde_json::to_string(&value)?);
     }
-    println!("{}", doc.path.display());
-    println!();
-    print!("{text}");
+    Ok(format!("{}\n\n{text}", doc.path.display()))
+}
+
+pub fn run(repo: &Repo, reference: &str, json_out: bool) -> Result<()> {
+    print!("{}", output(repo, reference, json_out)?);
     Ok(())
 }

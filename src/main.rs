@@ -2,6 +2,7 @@ mod cli;
 mod commands;
 mod context;
 mod frontmatter;
+mod mcp;
 mod model;
 mod repo;
 mod search;
@@ -76,7 +77,10 @@ fn run() -> Result<()> {
             let repo = Repo::open(cli.root.as_deref())?;
             commands::search::run(&repo, &termes, json)
         }
-        Cmd::Mcp => anyhow::bail!("`corpus mcp` est implémenté à la task 4"),
+        Cmd::Mcp => {
+            let repo = Repo::open(cli.root.as_deref())?;
+            commands::mcp::run(&repo)
+        }
         Cmd::Status {
             reference,
             statut,

@@ -11,6 +11,7 @@ pub mod check;
 pub mod context;
 pub mod domain;
 pub mod list;
+pub mod mcp;
 pub mod new;
 pub mod promote;
 pub mod search;

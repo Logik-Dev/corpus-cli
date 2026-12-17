@@ -328,6 +328,11 @@ pub fn doc_title(titre: Option<&str>, body: &str, path: &Path) -> String {
 
 pub fn project_for_here(repo: &Repo) -> Result<String> {
     let cwd = std::env::current_dir().unwrap_or_else(|_| repo.path().to_path_buf());
+    project_for_dir(repo, &cwd)
+}
+
+pub fn project_for_dir(repo: &Repo, dir: &Path) -> Result<String> {
+    let cwd = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
     let mut candidates = Vec::new();
     if let Ok(out) = Command::new("git")
         .current_dir(&cwd)
