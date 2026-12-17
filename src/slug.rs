@@ -42,9 +42,9 @@ pub fn slugify(title: &str) -> String {
     slug.trim_end_matches('-').to_string()
 }
 
-/// Date du jour, figée par `SEMIS_TODAY=YYYY-MM-DD` (tests et digest).
+/// Date du jour, figée par `CORPUS_TODAY=YYYY-MM-DD` (tests).
 pub fn today() -> NaiveDate {
-    today_from(std::env::var("SEMIS_TODAY").ok().as_deref())
+    today_from(std::env::var("CORPUS_TODAY").ok().as_deref())
 }
 
 pub fn today_from(override_date: Option<&str>) -> NaiveDate {

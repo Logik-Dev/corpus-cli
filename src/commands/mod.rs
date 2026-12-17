@@ -9,17 +9,12 @@ use crate::slug;
 use crate::vcs::Vcs;
 
 pub mod check;
-pub mod digest;
 pub mod domain;
-pub mod link;
 pub mod list;
 pub mod new;
 pub mod promote;
-pub mod release;
-pub mod renumber;
 pub mod show;
 pub mod status;
-pub mod ticket;
 
 pub fn preflight(repo: &Repo, allow_dirty: bool, offline: bool) -> Result<()> {
     if Vcs::detect(repo.path()).is_none() {

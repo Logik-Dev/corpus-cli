@@ -54,18 +54,18 @@ impl Fixture {
         fixture
     }
 
-    fn semis(&self, args: &[&str]) -> Output {
-        self.semis_in(&self.dir, args)
+    fn corpus(&self, args: &[&str]) -> Output {
+        self.corpus_in(&self.dir, args)
     }
 
-    fn semis_in(&self, cwd: &Path, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_semis"))
+    fn corpus_in(&self, cwd: &Path, args: &[&str]) -> Output {
+        Command::new(env!("CARGO_BIN_EXE_corpus"))
             .current_dir(cwd)
             .args(args)
             .env("HOME", &self.dir)
-            .env("SEMIS_TODAY", "2026-12-13")
+            .env("CORPUS_TODAY", "2026-12-13")
             .output()
-            .expect("semis should run")
+            .expect("corpus should run")
     }
 
     fn read(&self, rel: &str) -> String {
@@ -94,19 +94,35 @@ impl Drop for Fixture {
 }
 
 #[test]
+fn help_lists_corpus_commands() {
+    let out = Command::new(env!("CARGO_BIN_EXE_corpus"))
+        .arg("--help")
+        .output()
+        .expect("corpus should run");
+    assert!(out.status.success());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    for cmd in [
+        "new", "promote", "domain", "context", "search", "check", "mcp",
+    ] {
+        assert!(stdout.contains(cmd), "missing `{cmd}` in help: {stdout}");
+    }
+    assert!(!stdout.contains("ticket"), "unexpected ticket: {stdout}");
+}
+
+#[test]
 fn version_is_printed() {
-    let out = Command::new(env!("CARGO_BIN_EXE_semis"))
+    let out = Command::new(env!("CARGO_BIN_EXE_corpus"))
         .arg("--version")
         .output()
-        .expect("semis should run");
+        .expect("corpus should run");
     assert!(out.status.success());
-    assert!(String::from_utf8_lossy(&out.stdout).contains("semis 0.1.0"));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("corpus 0.1.0"));
 }
 
 #[test]
 fn new_creates_idea_and_commits() {
     let f = Fixture::new("git");
-    let out = f.semis(&["new", "Hub d'idées", "--note", "phrase brute"]);
+    let out = f.corpus(&["new", "Hub d'idées", "--note", "phrase brute"]);
     assert!(
         out.status.success(),
         "stderr: {}",
@@ -124,7 +140,7 @@ fn new_creates_idea_and_commits() {
 fn new_refuses_dirty_worktree() {
     let f = Fixture::new("git");
     std::fs::write(f.dir.join("dirty.txt"), "dirty\n").unwrap();
-    let out = f.semis(&["new", "Sale"]);
+    let out = f.corpus(&["new", "Sale"]);
     assert!(!out.status.success());
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("working copy"), "stderr: {stderr}");
@@ -134,7 +150,7 @@ fn new_refuses_dirty_worktree() {
 fn new_allow_dirty_commits_everything() {
     let f = Fixture::new("git");
     std::fs::write(f.dir.join("dirty.txt"), "dirty\n").unwrap();
-    let out = f.semis(&["new", "Sale", "--allow-dirty"]);
+    let out = f.corpus(&["new", "Sale", "--allow-dirty"]);
     assert!(
         out.status.success(),
         "stderr: {}",
@@ -147,8 +163,8 @@ fn new_allow_dirty_commits_everything() {
 #[test]
 fn new_disambiguates_same_title_same_day() {
     let f = Fixture::new("git");
-    let first = f.semis(&["new", "Même titre"]);
-    let second = f.semis(&["new", "Même titre"]);
+    let first = f.corpus(&["new", "Même titre"]);
+    let second = f.corpus(&["new", "Même titre"]);
     assert!(first.status.success());
     assert!(
         second.status.success(),
@@ -163,7 +179,7 @@ fn new_disambiguates_same_title_same_day() {
 #[test]
 fn new_without_vcs_fails_cleanly() {
     let f = Fixture::new("bare");
-    let out = f.semis(&["new", "Sans VCS"]);
+    let out = f.corpus(&["new", "Sans VCS"]);
     assert!(!out.status.success());
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("git repository"), "stderr: {stderr}");
@@ -175,7 +191,7 @@ fn root_resolves_from_env_and_walk_up() {
     let f = Fixture::new("git");
     let sub = f.dir.join("sub");
     std::fs::create_dir_all(&sub).unwrap();
-    let out = f.semis_in(&sub, &["new", "Depuis sous-dossier"]);
+    let out = f.corpus_in(&sub, &["new", "Depuis sous-dossier"]);
     assert!(
         out.status.success(),
         "stderr: {}",
@@ -184,13 +200,13 @@ fn root_resolves_from_env_and_walk_up() {
 
     let outside = std::env::temp_dir().join(format!("semis-outside-{}", std::process::id()));
     std::fs::create_dir_all(&outside).unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_semis"))
+    let out = Command::new(env!("CARGO_BIN_EXE_corpus"))
         .current_dir(&outside)
         .args(["new", "Depuis env"])
-        .env("SEMIS_TODAY", "2026-12-13")
-        .env("SEMIS_HOME", &f.dir)
+        .env("CORPUS_TODAY", "2026-12-13")
+        .env("CORPUS_HOME", &f.dir)
         .output()
-        .expect("semis should run");
+        .expect("corpus should run");
     assert!(
         out.status.success(),
         "stderr: {}",
@@ -223,7 +239,7 @@ fn seed_docs(f: &Fixture) {
 fn list_prints_all_docs_sorted() {
     let f = Fixture::new("git");
     seed_docs(&f);
-    let out = f.semis(&["list"]);
+    let out = f.corpus(&["list"]);
     assert!(out.status.success());
     let stdout = String::from_utf8_lossy(&out.stdout);
     let lines: Vec<&str> = stdout.lines().collect();
@@ -238,18 +254,18 @@ fn list_prints_all_docs_sorted() {
 fn list_filters_by_status_and_tag() {
     let f = Fixture::new("git");
     seed_docs(&f);
-    let out = f.semis(&["list", "--statut", "graine"]);
+    let out = f.corpus(&["list", "--statut", "graine"]);
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("I-0001"));
     assert!(!stdout.contains("I-0002"));
     assert!(!stdout.contains("S-0001"));
 
-    let out = f.semis(&["list", "--tag", "workflow"]);
+    let out = f.corpus(&["list", "--tag", "workflow"]);
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("I-0001"));
     assert!(!stdout.contains("I-0002"));
 
-    let out = f.semis(&["list", "--projet", "semis"]);
+    let out = f.corpus(&["list", "--projet", "semis"]);
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("T-0001"));
     assert!(!stdout.contains("I-0001"));
@@ -259,13 +275,13 @@ fn list_filters_by_status_and_tag() {
 fn show_resolves_id_and_filename_stem() {
     let f = Fixture::new("git");
     seed_docs(&f);
-    let by_id = f.semis(&["show", "I-0001"]);
+    let by_id = f.corpus(&["show", "I-0001"]);
     assert!(by_id.status.success());
     let out = String::from_utf8_lossy(&by_id.stdout);
     assert!(out.contains("2026-12-13-hub.md"));
     assert!(out.contains("corps idée"));
 
-    let by_stem = f.semis(&["show", "2026-12-13-hub"]);
+    let by_stem = f.corpus(&["show", "2026-12-13-hub"]);
     assert!(by_stem.status.success());
 }
 
@@ -273,7 +289,7 @@ fn show_resolves_id_and_filename_stem() {
 fn show_unknown_id_fails() {
     let f = Fixture::new("git");
     seed_docs(&f);
-    let out = f.semis(&["show", "I-9999"]);
+    let out = f.corpus(&["show", "I-9999"]);
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("introuvable"));
 }
@@ -290,7 +306,7 @@ fn seed_idea(f: &Fixture, statut: &str) {
 fn promote_creates_spec_skeleton_and_links_idea() {
     let f = Fixture::new("git");
     seed_idea(&f, "mure");
-    let out = f.semis(&["promote", "I-0001"]);
+    let out = f.corpus(&["promote", "I-0001"]);
     assert!(
         out.status.success(),
         "stderr: {}",
@@ -313,7 +329,7 @@ fn promote_creates_spec_skeleton_and_links_idea() {
 fn promote_refuses_graine() {
     let f = Fixture::new("git");
     seed_idea(&f, "graine");
-    let out = f.semis(&["promote", "I-0001"]);
+    let out = f.corpus(&["promote", "I-0001"]);
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("mure"));
 }
@@ -326,7 +342,7 @@ fn status_updates_statut_and_maj_and_commits() {
         "---\nid: S-0001\ntitre: Hub\ndate: 2026-12-01\nmaj: 2026-12-01\nstatut: brouillon\nidee: ideas/2026-12-13-hub.md\norigine: session\ntickets: []\n---\n\ncorps\n",
     );
     f.commit_all();
-    let out = f.semis(&["status", "S-0001", "validee"]);
+    let out = f.corpus(&["status", "S-0001", "validee"]);
     assert!(
         out.status.success(),
         "stderr: {}",
@@ -342,7 +358,7 @@ fn status_updates_statut_and_maj_and_commits() {
 fn status_refuses_invalid_transition() {
     let f = Fixture::new("git");
     seed_idea(&f, "graine");
-    let out = f.semis(&["status", "I-0001", "livree"]);
+    let out = f.corpus(&["status", "I-0001", "livree"]);
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("refusée"));
 }
@@ -351,7 +367,7 @@ fn status_refuses_invalid_transition() {
 fn status_refuses_promue_without_spec() {
     let f = Fixture::new("git");
     seed_idea(&f, "mure");
-    let out = f.semis(&["status", "I-0001", "promue"]);
+    let out = f.corpus(&["status", "I-0001", "promue"]);
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("promote"));
 }
@@ -364,129 +380,14 @@ fn status_ticket_fait_to_todo_needs_force() {
         "---\nid: T-0001\ntitre: Parseur\nstatut: fait\nspec: specs/2026-12-13-hub.md\nprojet: semis\norigine: session\nmaj: 2026-12-13\ndepends: []\ncommits: [abc1234]\n---\n\ncorps\n",
     );
     f.commit_all();
-    let out = f.semis(&["status", "T-0001", "todo"]);
+    let out = f.corpus(&["status", "T-0001", "todo"]);
     assert!(!out.status.success());
-    let out = f.semis(&["status", "T-0001", "todo", "--force"]);
+    let out = f.corpus(&["status", "T-0001", "todo", "--force"]);
     assert!(
         out.status.success(),
         "stderr: {}",
         String::from_utf8_lossy(&out.stderr)
     );
-}
-
-fn seed_spec(f: &Fixture, statut: &str) {
-    f.write(
-        "specs/2026-12-13-hub.md",
-        &format!("---\nid: S-0001\ntitre: Hub\ndate: 2026-12-01\nmaj: 2026-12-01\nstatut: {statut}\nidee: ideas/2026-12-13-hub.md\norigine: session\ntickets: []\n---\n\ncorps spec\n"),
-    );
-    f.write(
-        "ideas/2026-12-13-hub.md",
-        "---\nid: I-0001\ntitre: Hub\nstatut: promue\ncree: 2026-12-01\nmaj: 2026-12-01\norigine: session\ntags: []\nspec: specs/2026-12-13-hub.md\n---\n\ncorps\n",
-    );
-    f.commit_all();
-}
-
-#[test]
-fn ticket_links_both_ways() {
-    let f = Fixture::new("git");
-    seed_spec(&f, "validee");
-    let out = f.semis(&["ticket", "--spec", "S-0001", "--titre", "Parseur"]);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(String::from_utf8_lossy(&out.stdout).contains("T-0001"));
-    let ticket = f.read("tickets/2026-12-13-parseur.md");
-    assert!(ticket.contains("id: T-0001"), "ticket: {ticket}");
-    assert!(ticket.contains("statut: todo"));
-    assert!(ticket.contains("spec: specs/2026-12-13-hub.md"));
-    let spec = f.read("specs/2026-12-13-hub.md");
-    assert!(spec.contains("tickets:"), "spec: {spec}");
-    assert!(spec.contains("T-0001"), "spec: {spec}");
-    assert!(spec.contains("maj: 2026-12-13"), "spec: {spec}");
-    assert!(f.git_log().contains("ticket(T-0001): Parseur"));
-}
-
-#[test]
-fn ticket_requires_existing_spec() {
-    let f = Fixture::new("git");
-    seed_spec(&f, "validee");
-    let out = f.semis(&["ticket", "--spec", "S-9999", "--titre", "X"]);
-    assert!(!out.status.success());
-}
-
-#[test]
-fn ticket_refuses_brouillon_spec() {
-    let f = Fixture::new("git");
-    seed_spec(&f, "brouillon");
-    let out = f.semis(&["ticket", "--spec", "S-0001", "--titre", "X"]);
-    assert!(!out.status.success());
-    assert!(String::from_utf8_lossy(&out.stderr).contains("validez"));
-}
-
-#[test]
-fn ticket_records_dependencies() {
-    let f = Fixture::new("git");
-    seed_spec(&f, "validee");
-    let first = f.semis(&["ticket", "--spec", "S-0001", "--titre", "Base"]);
-    assert!(
-        first.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&first.stderr)
-    );
-    let out = f.semis(&[
-        "ticket",
-        "--spec",
-        "S-0001",
-        "--titre",
-        "Parseur",
-        "--depends",
-        "T-0001",
-    ]);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let ticket = f.read("tickets/2026-12-13-parseur.md");
-    assert!(ticket.contains("T-0001"), "ticket: {ticket}");
-    let check = f.semis(&["check"]);
-    assert!(
-        check.status.success(),
-        "stdout: {} stderr: {}",
-        String::from_utf8_lossy(&check.stdout),
-        String::from_utf8_lossy(&check.stderr)
-    );
-}
-
-#[test]
-fn link_appends_commit_once() {
-    let f = Fixture::new("git");
-    f.write(
-        "tickets/2026-12-13-parseur.md",
-        "---\nid: T-0001\ntitre: Parseur\nstatut: todo\nspec: specs/2026-12-13-hub.md\nprojet: semis\norigine: session\nmaj: 2026-12-01\ndepends: []\ncommits: []\n---\n\ncorps\n",
-    );
-    f.commit_all();
-    let first = f.semis(&["link", "T-0001", "--commit", "abc1234"]);
-    assert!(
-        first.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&first.stderr)
-    );
-    let second = f.semis(&["link", "T-0001", "--commit", "abc1234"]);
-    assert!(second.status.success());
-    let ticket = f.read("tickets/2026-12-13-parseur.md");
-    assert_eq!(ticket.matches("abc1234").count(), 1, "ticket: {ticket}");
-    assert!(ticket.contains("maj: 2026-12-13"));
-    assert!(f.git_log().contains("link(T-0001): abc1234"));
-}
-
-#[test]
-fn link_unknown_ticket_fails() {
-    let f = Fixture::new("git");
-    let out = f.semis(&["link", "T-9999", "--commit", "abc1234"]);
-    assert!(!out.status.success());
 }
 
 fn valid_hub(f: &Fixture) {
@@ -508,7 +409,7 @@ fn valid_hub(f: &Fixture) {
 fn check_passes_on_valid_fixture() {
     let f = Fixture::new("bare");
     valid_hub(&f);
-    let out = f.semis(&["check"]);
+    let out = f.corpus(&["check"]);
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(
         out.status.success(),
@@ -523,7 +424,7 @@ fn check_detects_duplicate_ids() {
     let f = Fixture::new("bare");
     f.write("ideas/a.md", "---\nid: I-0001\ntitre: A\nstatut: graine\ncree: 2026-12-13\nmaj: 2026-12-13\norigine: session\ntags: []\n---\n\n");
     f.write("ideas/b.md", "---\nid: I-0001\ntitre: B\nstatut: graine\ncree: 2026-12-13\nmaj: 2026-12-13\norigine: session\ntags: []\n---\n\n");
-    let out = f.semis(&["check"]);
+    let out = f.corpus(&["check"]);
     assert!(!out.status.success());
     let all = format!(
         "{}{}",
@@ -537,7 +438,7 @@ fn check_detects_duplicate_ids() {
 fn check_detects_dangling_spec_link() {
     let f = Fixture::new("bare");
     f.write("ideas/a.md", "---\nid: I-0001\ntitre: A\nstatut: promue\ncree: 2026-12-13\nmaj: 2026-12-13\norigine: session\ntags: []\nspec: specs/absent.md\n---\n\n");
-    let out = f.semis(&["check"]);
+    let out = f.corpus(&["check"]);
     assert!(!out.status.success());
 }
 
@@ -547,7 +448,7 @@ fn check_detects_dependency_cycle() {
     valid_hub(&f);
     f.write("tickets/2026-12-13-a.md", "---\nid: T-0002\ntitre: A\nstatut: todo\nspec: specs/2026-12-13-hub.md\nprojet: semis\norigine: session\nmaj: 2026-12-13\ndepends: [T-0003]\ncommits: []\n---\n\n");
     f.write("tickets/2026-12-13-b.md", "---\nid: T-0003\ntitre: B\nstatut: todo\nspec: specs/2026-12-13-hub.md\nprojet: semis\norigine: session\nmaj: 2026-12-13\ndepends: [T-0002]\ncommits: []\n---\n\n");
-    let out = f.semis(&["check"]);
+    let out = f.corpus(&["check"]);
     assert!(!out.status.success());
     let all = format!(
         "{}{}",
@@ -562,7 +463,7 @@ fn check_detects_one_way_ticket_link() {
     let f = Fixture::new("bare");
     valid_hub(&f);
     f.write("tickets/2026-12-13-parseur.md", "---\nid: T-0001\ntitre: Parseur\nstatut: todo\nspec: specs/absente.md\nprojet: semis\norigine: session\nmaj: 2026-12-13\ndepends: []\ncommits: []\n---\n\n");
-    let out = f.semis(&["check"]);
+    let out = f.corpus(&["check"]);
     assert!(!out.status.success());
 }
 
@@ -571,7 +472,7 @@ fn check_flags_done_without_commit() {
     let f = Fixture::new("bare");
     valid_hub(&f);
     f.write("tickets/2026-12-13-parseur.md", "---\nid: T-0001\ntitre: Parseur\nstatut: fait\nspec: specs/2026-12-13-hub.md\nprojet: semis\norigine: session\nmaj: 2026-12-13\ndepends: []\ncommits: []\n---\n\n");
-    let out = f.semis(&["check"]);
+    let out = f.corpus(&["check"]);
     assert!(!out.status.success());
 }
 
@@ -579,191 +480,13 @@ fn check_flags_done_without_commit() {
 fn check_warnings_do_not_fail() {
     let f = Fixture::new("bare");
     f.write("ideas/a.md", "---\nid: I-0001\ntitre: A\nstatut: graine\ncree: 2026-01-01\nmaj: 2026-01-01\norigine: session\ntags: []\n---\n\n");
-    let out = f.semis(&["check"]);
+    let out = f.corpus(&["check"]);
     assert!(
         out.status.success(),
         "stderr: {}",
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(String::from_utf8_lossy(&out.stdout).contains("avertissement"));
-}
-
-#[test]
-fn renumber_repairs_ticket_references() {
-    let f = Fixture::new("git");
-    f.write(
-        "ideas/2026-12-13-hub.md",
-        "---\nid: I-0001\ntitre: Hub\nstatut: promue\ncree: 2026-12-01\nmaj: 2026-12-01\norigine: session\ntags: []\nspec: specs/2026-12-13-hub.md\n---\n\n",
-    );
-    f.write(
-        "specs/2026-12-13-hub.md",
-        "---\nid: S-0001\ntitre: Hub\ndate: 2026-12-01\nmaj: 2026-12-01\nstatut: en-cours\nidee: ideas/2026-12-13-hub.md\norigine: session\ntickets:\n- T-0001\n- T-0001\n- T-0002\n---\n\n",
-    );
-    f.write("tickets/2026-12-13-a.md", "---\nid: T-0001\ntitre: A\nstatut: todo\nspec: specs/2026-12-13-hub.md\nprojet: semis\norigine: session\nmaj: 2026-12-01\ndepends: []\ncommits: []\n---\n\n");
-    f.write("tickets/2026-12-13-b.md", "---\nid: T-0001\ntitre: B\nstatut: todo\nspec: specs/2026-12-13-hub.md\nprojet: semis\norigine: session\nmaj: 2026-12-02\ndepends: []\ncommits: []\n---\n\n");
-    f.write("tickets/2026-12-13-c.md", "---\nid: T-0002\ntitre: C\nstatut: todo\nspec: specs/2026-12-13-hub.md\nprojet: semis\norigine: session\nmaj: 2026-12-02\ndepends: [T-0001]\ncommits: []\n---\n\n");
-    f.commit_all();
-
-    let out = f.semis(&["renumber"]);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(String::from_utf8_lossy(&out.stdout).contains("T-0003"));
-    let a = f.read("tickets/2026-12-13-a.md");
-    assert!(a.contains("id: T-0001"), "a: {a}");
-    let b = f.read("tickets/2026-12-13-b.md");
-    assert!(b.contains("id: T-0003"), "b: {b}");
-    let spec = f.read("specs/2026-12-13-hub.md");
-    assert_eq!(spec.matches("T-0001").count(), 1, "spec: {spec}");
-    assert!(spec.contains("T-0003"), "spec: {spec}");
-    let c = f.read("tickets/2026-12-13-c.md");
-    assert!(c.contains("T-0001"), "c: {c}");
-    assert!(f.git_log().contains("renumber"));
-    let check = f.semis(&["check"]);
-    assert!(
-        check.status.success(),
-        "stdout: {} stderr: {}",
-        String::from_utf8_lossy(&check.stdout),
-        String::from_utf8_lossy(&check.stderr)
-    );
-}
-
-#[test]
-fn digest_lists_stale_items() {
-    let f = Fixture::new("bare");
-    f.write("ideas/a.md", "---\nid: I-0001\ntitre: Idée vieille\nstatut: graine\ncree: 2026-11-01\nmaj: 2026-11-01\norigine: session\ntags: []\n---\n\n");
-    f.write("specs/s.md", "---\nid: S-0001\ntitre: Spec sans ticket\ndate: 2026-12-01\nmaj: 2026-12-01\nstatut: validee\nidee: ideas/a.md\norigine: session\ntickets: []\n---\n\n");
-    f.write("tickets/t.md", "---\nid: T-0001\ntitre: Ticket en cours\nstatut: doing\nspec: specs/s.md\nprojet: semis\norigine: session\nmaj: 2026-12-01\ndepends: []\ncommits: []\n---\n\n");
-    let out = f.semis(&["digest"]);
-    assert!(out.status.success());
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(stdout.contains("I-0001"), "stdout: {stdout}");
-    assert!(stdout.contains("S-0001"), "stdout: {stdout}");
-    assert!(stdout.contains("T-0001"), "stdout: {stdout}");
-    assert!(stdout.contains("42 j"), "stdout: {stdout}");
-}
-
-#[test]
-fn digest_is_empty_when_clean() {
-    let f = Fixture::new("bare");
-    f.write("ideas/a.md", "---\nid: I-0001\ntitre: A\nstatut: graine\ncree: 2026-12-13\nmaj: 2026-12-13\norigine: session\ntags: []\n---\n\n");
-    let out = f.semis(&["digest"]);
-    assert!(out.status.success());
-    assert!(String::from_utf8_lossy(&out.stdout).contains("Rien à signaler."));
-}
-
-#[test]
-fn digest_json_parses() {
-    let f = Fixture::new("bare");
-    f.write("ideas/a.md", "---\nid: I-0001\ntitre: A\nstatut: graine\ncree: 2026-11-01\nmaj: 2026-11-01\norigine: session\ntags: []\n---\n\n");
-    let out = f.semis(&["digest", "--json"]);
-    assert!(out.status.success());
-    let value: serde_json::Value = serde_json::from_slice(&out.stdout).expect("json valide");
-    assert!(value["stale_ideas"].is_array());
-    assert_eq!(value["stale_ideas"][0]["id"], "I-0001");
-    assert!(value["uncovered_specs"].is_array());
-    assert!(value["stale_tickets"].is_array());
-}
-
-fn write_idea(f: &Fixture, id: &str, file: &str, spec_file: &str) {
-    f.write(file, &format!("---\nid: {id}\ntitre: {id}\nstatut: promue\ncree: 2026-12-01\nmaj: 2026-12-01\norigine: session\ntags: []\nspec: {spec_file}\n---\n\n"));
-}
-
-fn write_spec(f: &Fixture, id: &str, file: &str, idea_file: &str, tickets: &[&str]) {
-    let list = if tickets.is_empty() {
-        "[]".to_string()
-    } else {
-        format!("[{}]", tickets.join(", "))
-    };
-    let statut = if tickets.is_empty() {
-        "validee"
-    } else {
-        "en-cours"
-    };
-    f.write(file, &format!("---\nid: {id}\ntitre: {id}\ndate: 2026-12-01\nmaj: 2026-12-01\nstatut: {statut}\nidee: {idea_file}\norigine: session\ntickets: {list}\n---\n\n"));
-}
-
-fn write_ticket(f: &Fixture, id: &str, file: &str, spec_file: &str, maj: &str) {
-    f.write(file, &format!("---\nid: {id}\ntitre: {id}\nstatut: todo\nspec: {spec_file}\nprojet: semis\norigine: session\nmaj: {maj}\ndepends: []\ncommits: []\n---\n\n"));
-}
-
-#[test]
-fn renumber_does_not_touch_unrelated_specs() {
-    let f = Fixture::new("git");
-    write_idea(&f, "I-0001", "ideas/a.md", "specs/a.md");
-    write_idea(&f, "I-0002", "ideas/b.md", "specs/b.md");
-    write_idea(&f, "I-0003", "ideas/c.md", "specs/c.md");
-    write_spec(&f, "S-0001", "specs/a.md", "ideas/a.md", &["T-0005"]);
-    write_spec(&f, "S-0002", "specs/b.md", "ideas/b.md", &["T-0007"]);
-    write_spec(&f, "S-0003", "specs/c.md", "ideas/c.md", &[]);
-    write_ticket(&f, "T-0005", "tickets/t1.md", "specs/a.md", "2026-12-01");
-    write_ticket(&f, "T-0005", "tickets/t2.md", "specs/a.md", "2026-12-02");
-    write_ticket(&f, "T-0007", "tickets/t3.md", "specs/b.md", "2026-12-02");
-    f.commit_all();
-
-    let out = f.semis(&["renumber"]);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let s3 = f.read("specs/c.md");
-    assert!(!s3.contains("T-0008"), "spec c: {s3}");
-    let check = f.semis(&["check"]);
-    assert!(
-        check.status.success(),
-        "stdout: {} stderr: {}",
-        String::from_utf8_lossy(&check.stdout),
-        String::from_utf8_lossy(&check.stderr)
-    );
-}
-
-#[test]
-fn renumber_maps_tickets_by_their_spec() {
-    let f = Fixture::new("git");
-    write_idea(&f, "I-0001", "ideas/a.md", "specs/a.md");
-    write_idea(&f, "I-0002", "ideas/b.md", "specs/b.md");
-    write_spec(&f, "S-0001", "specs/a.md", "ideas/a.md", &["T-0005"]);
-    write_spec(&f, "S-0002", "specs/b.md", "ideas/b.md", &["T-0005"]);
-    write_ticket(&f, "T-0005", "tickets/t1.md", "specs/b.md", "2026-12-01");
-    write_ticket(&f, "T-0005", "tickets/t2.md", "specs/a.md", "2026-12-02");
-    f.commit_all();
-
-    let out = f.semis(&["renumber"]);
-    assert!(out.status.success());
-    let a = f.read("specs/a.md");
-    let b = f.read("specs/b.md");
-    assert!(a.contains("T-0006"), "a: {a}");
-    assert!(!a.contains("T-0005"), "a: {a}");
-    assert!(b.contains("T-0005"), "b: {b}");
-    assert!(!b.contains("T-0006"), "b: {b}");
-    let check = f.semis(&["check"]);
-    assert!(
-        check.status.success(),
-        "stdout: {} stderr: {}",
-        String::from_utf8_lossy(&check.stdout),
-        String::from_utf8_lossy(&check.stderr)
-    );
-}
-
-#[test]
-fn renumber_refuses_to_commit_an_incoherent_result() {
-    let f = Fixture::new("git");
-    // Lien idée→spec cassé, sans rapport avec la duplication : renumber doit
-    // restaurer les fichiers et refuser de committer.
-    f.write("ideas/a.md", "---\nid: I-0001\ntitre: A\nstatut: promue\ncree: 2026-12-01\nmaj: 2026-12-01\norigine: session\ntags: []\nspec: specs/absente.md\n---\n\n");
-    write_spec(&f, "S-0001", "specs/a.md", "ideas/a.md", &["T-0005"]);
-    write_ticket(&f, "T-0005", "tickets/t1.md", "specs/a.md", "2026-12-01");
-    write_ticket(&f, "T-0005", "tickets/t2.md", "specs/a.md", "2026-12-02");
-    f.commit_all();
-
-    let out = f.semis(&["renumber"]);
-    assert!(!out.status.success());
-    assert!(!f.git_log().contains("renumber"), "log: {}", f.git_log());
-    let t2 = f.read("tickets/t2.md");
-    assert!(t2.contains("id: T-0005"), "t2: {t2}");
 }
 
 #[test]
@@ -800,7 +523,7 @@ fn new_fetches_before_checking_behind() {
 
     // Hors ligne : le fetch est sauté, la référence distante connue est encore
     // l'ancienne, donc la capture passe.
-    let out = f.semis(&["new", "Hors ligne", "--offline"]);
+    let out = f.corpus(&["new", "Hors ligne", "--offline"]);
     assert!(
         out.status.success(),
         "stderr: {}",
@@ -808,7 +531,7 @@ fn new_fetches_before_checking_behind() {
     );
 
     // En ligne : le préflight fetche et voit le commit distant.
-    let out = f.semis(&["new", "En retard"]);
+    let out = f.corpus(&["new", "En retard"]);
     assert!(
         !out.status.success(),
         "stdout: {}",
@@ -824,7 +547,7 @@ fn new_fetches_before_checking_behind() {
 fn check_names_the_file_with_bad_frontmatter() {
     let f = Fixture::new("bare");
     f.write("ideas/bad.md", "---\ntitre: Sans id ni statut\n---\n\n");
-    let out = f.semis(&["check"]);
+    let out = f.corpus(&["check"]);
     assert!(!out.status.success());
     let all = format!(
         "{}{}",
@@ -832,23 +555,6 @@ fn check_names_the_file_with_bad_frontmatter() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(all.contains("ideas/bad.md"), "output: {all}");
-}
-
-#[test]
-fn ticket_rejects_unknown_dependency() {
-    let f = Fixture::new("git");
-    seed_spec(&f, "validee");
-    let out = f.semis(&[
-        "ticket",
-        "--spec",
-        "S-0001",
-        "--titre",
-        "X",
-        "--depends",
-        "T-9999",
-    ]);
-    assert!(!out.status.success());
-    assert!(String::from_utf8_lossy(&out.stderr).contains("T-9999"));
 }
 
 fn write_domain(f: &Fixture, app: &str, maj: &str) {
@@ -862,7 +568,7 @@ fn write_domain(f: &Fixture, app: &str, maj: &str) {
 #[test]
 fn domain_new_creates_fiche_and_commits() {
     let f = Fixture::new("git");
-    let out = f.semis(&["domain", "new", "Semis Hub"]);
+    let out = f.corpus(&["domain", "new", "Semis Hub"]);
     assert!(
         out.status.success(),
         "stderr: {}",
@@ -891,8 +597,8 @@ fn domain_new_creates_fiche_and_commits() {
 #[test]
 fn domain_new_refuses_existing_fiche() {
     let f = Fixture::new("git");
-    assert!(f.semis(&["domain", "new", "Semis"]).status.success());
-    let out = f.semis(&["domain", "new", "Semis"]);
+    assert!(f.corpus(&["domain", "new", "Semis"]).status.success());
+    let out = f.corpus(&["domain", "new", "Semis"]);
     assert!(!out.status.success());
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("existe"), "stderr: {stderr}");
@@ -902,7 +608,7 @@ fn domain_new_refuses_existing_fiche() {
 fn domain_new_refuses_dirty_worktree() {
     let f = Fixture::new("git");
     std::fs::write(f.dir.join("dirty.txt"), "dirty\n").unwrap();
-    let out = f.semis(&["domain", "new", "Sale"]);
+    let out = f.corpus(&["domain", "new", "Sale"]);
     assert!(!out.status.success());
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("working copy"), "stderr: {stderr}");
@@ -911,7 +617,7 @@ fn domain_new_refuses_dirty_worktree() {
 #[test]
 fn domain_new_refuses_empty_name() {
     let f = Fixture::new("git");
-    let out = f.semis(&["domain", "new", "!!!"]);
+    let out = f.corpus(&["domain", "new", "!!!"]);
     assert!(!out.status.success());
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("nom"), "stderr: {stderr}");
@@ -923,7 +629,7 @@ fn domain_list_prints_sorted_fiches() {
     write_domain(&f, "semis", "2026-12-13");
     write_domain(&f, "alpha", "2026-12-01");
     f.commit_all();
-    let out = f.semis(&["domain", "list"]);
+    let out = f.corpus(&["domain", "list"]);
     assert!(
         out.status.success(),
         "stderr: {}",
@@ -947,7 +653,7 @@ fn domain_show_prints_path_and_body() {
     let f = Fixture::new("git");
     write_domain(&f, "semis", "2026-12-13");
     f.commit_all();
-    let out = f.semis(&["domain", "show", "semis"]);
+    let out = f.corpus(&["domain", "show", "semis"]);
     assert!(
         out.status.success(),
         "stderr: {}",
@@ -957,7 +663,7 @@ fn domain_show_prints_path_and_body() {
     assert!(stdout.contains("domains/semis.md"), "stdout: {stdout}");
     assert!(stdout.contains("corps semis"), "stdout: {stdout}");
 
-    let unknown = f.semis(&["domain", "show", "inconnue"]);
+    let unknown = f.corpus(&["domain", "show", "inconnue"]);
     assert!(!unknown.status.success());
     assert!(String::from_utf8_lossy(&unknown.stderr).contains("introuvable"));
 }
@@ -977,7 +683,7 @@ fn write_domain_file(f: &Fixture, name: &str, content: &str) {
 fn check_accepts_valid_domain() {
     let f = Fixture::new("bare");
     write_domain_file(&f, "semis", &valid_domain("semis"));
-    let out = f.semis(&["check"]);
+    let out = f.corpus(&["check"]);
     assert!(
         out.status.success(),
         "stdout: {}\nstderr: {}",
@@ -991,7 +697,7 @@ fn check_accepts_valid_domain() {
 fn check_reports_app_mismatch() {
     let f = Fixture::new("bare");
     write_domain_file(&f, "semis", &valid_domain("autre"));
-    let out = f.semis(&["check"]);
+    let out = f.corpus(&["check"]);
     assert!(!out.status.success());
     let all = format!(
         "{}{}",
@@ -1007,7 +713,7 @@ fn check_reports_missing_section() {
     let f = Fixture::new("bare");
     let body = valid_domain("semis").replace("## Contextes délimités", "## Autre section");
     write_domain_file(&f, "semis", &body);
-    let out = f.semis(&["check"]);
+    let out = f.corpus(&["check"]);
     assert!(!out.status.success());
     let all = format!(
         "{}{}",
@@ -1022,7 +728,7 @@ fn check_reports_misordered_sections() {
     let f = Fixture::new("bare");
     let body = "---\napp: semis\nmaj: 2026-12-13\n---\n\n## Langage ubiquitaire\n\n| Terme | Définition | Ce que ce n'est pas |\n|---|---|---|\n| Idée | graine | ticket |\n\n## Contexte et objectif\n\ncorps\n\n## Contextes délimités\n\n- **Hub** — tient.\n\n## Invariants\n\n- r — test : `t`.\n";
     write_domain_file(&f, "semis", body);
-    let out = f.semis(&["check"]);
+    let out = f.corpus(&["check"]);
     assert!(!out.status.success());
     let all = format!(
         "{}{}",
@@ -1037,7 +743,7 @@ fn check_reports_empty_glossary() {
     let f = Fixture::new("bare");
     let body = "---\napp: semis\nmaj: 2026-12-13\n---\n\n## Contexte et objectif\n\ncorps\n\n## Langage ubiquitaire\n\n| Terme | Définition | Ce que ce n'est pas |\n|---|---|---|\n\n## Contextes délimités\n\n- **Hub** — tient.\n\n## Invariants\n\n- r — test : `t`.\n";
     write_domain_file(&f, "semis", body);
-    let out = f.semis(&["check"]);
+    let out = f.corpus(&["check"]);
     assert!(!out.status.success());
     let all = format!(
         "{}{}",
@@ -1055,7 +761,7 @@ fn check_reports_duplicate_term() {
         "| Idée | graine de travail | un ticket |\n| Idée | doublon | rien |",
     );
     write_domain_file(&f, "semis", &body);
-    let out = f.semis(&["check"]);
+    let out = f.corpus(&["check"]);
     assert!(!out.status.success());
     let all = format!(
         "{}{}",
@@ -1073,7 +779,7 @@ fn check_reports_short_glossary_row() {
         "| Orpheline | | |",
     );
     write_domain_file(&f, "semis", &body);
-    let out = f.semis(&["check"]);
+    let out = f.corpus(&["check"]);
     assert!(!out.status.success());
     let all = format!(
         "{}{}",
@@ -1091,7 +797,7 @@ fn check_warns_invariant_without_test() {
         "- Une règle sans test.",
     );
     write_domain_file(&f, "semis", &body);
-    let out = f.semis(&["check"]);
+    let out = f.corpus(&["check"]);
     assert!(
         out.status.success(),
         "stdout: {}",
@@ -1106,7 +812,7 @@ fn check_warns_invariant_without_test() {
 fn check_ignores_underscore_domain_files() {
     let f = Fixture::new("bare");
     write_domain_file(&f, "_gabarit", "pas un frontmatter\n");
-    let out = f.semis(&["check"]);
+    let out = f.corpus(&["check"]);
     assert!(
         out.status.success(),
         "stdout: {}",
@@ -1122,14 +828,30 @@ fn check_accepts_wrapped_invariant_with_test() {
         "- Un id est stable et unique\n  — test : `check_rejects_duplicates`.",
     );
     write_domain_file(&f, "semis", &body);
-    let out = f.semis(&["check"]);
+    let out = f.corpus(&["check"]);
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(out.status.success(), "stdout: {stdout}");
     assert!(!stdout.contains("invariant sans test"), "sortie: {stdout}");
 }
 
-/// Spec `S-0001` liée à `I-0001`, plus des tickets `(slug, statut)` numérotés
-/// `T-0001`, `T-0002`… ; `releases` est le bloc YAML déjà rendu ("" = aucun).
+#[test]
+fn status_refuses_manual_spec_en_cours_and_livree() {
+    let f = Fixture::new("git");
+    seed_delivery(&f, "en-cours", &[("parseur", "doing")], "");
+    let out = f.corpus(&["status", "S-0001", "livree"]);
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("déduit"), "stderr: {stderr}");
+
+    let out = f.corpus(&["status", "S-0001", "en-cours"]);
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("déduit"),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
 fn seed_delivery(f: &Fixture, spec_statut: &str, tickets: &[(&str, &str)], releases: &str) {
     let ids: Vec<String> = (1..=tickets.len()).map(|n| format!("T-{n:04}")).collect();
     let list = if ids.is_empty() {
@@ -1151,200 +873,15 @@ fn seed_delivery(f: &Fixture, spec_statut: &str, tickets: &[(&str, &str)], relea
         f.write(
             &format!("tickets/2026-12-13-{slug}.md"),
             &format!(
-                "---\nid: {id}\ntitre: {slug}\nstatut: {statut}\nspec: specs/2026-12-13-hub.md\nprojet: semis\norigine: session\nmaj: 2026-12-01\ndepends: []\ncommits: [abc1234]\n---\n\ncorps\n"
+                "---\nid: {id}\ntitre: {slug}\nstatut: {statut}\nspec: specs/2026-12-13-hub.md\nprojet: semis\rorigine: session\nmaj: 2026-12-01\ndepends: []\ncommits: [abc1234]\n---\n\ncorps\n"
             ),
         );
     }
     f.commit_all();
 }
 
-#[test]
-fn release_records_fait_tickets_and_marks_spec_livree() {
-    let f = Fixture::new("git");
-    seed_delivery(&f, "en-cours", &[("parseur", "fait")], "");
-    let out = f.semis(&["release", "S-0001"]);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let spec = f.read("specs/2026-12-13-hub.md");
-    assert!(spec.contains("statut: livree"), "spec: {spec}");
-    assert!(spec.contains("releases:"), "spec: {spec}");
-    assert!(spec.contains("date: 2026-12-13"), "spec: {spec}");
-    assert!(spec.contains("T-0001"), "spec: {spec}");
-    assert!(spec.contains("maj: 2026-12-13"), "spec: {spec}");
-    assert!(
-        f.git_log().contains("release(S-0001): 1 ticket"),
-        "log: {}",
-        f.git_log()
-    );
-}
-
-#[test]
-fn release_keeps_spec_en_cours_when_a_ticket_is_open() {
-    let f = Fixture::new("git");
-    seed_delivery(
-        &f,
-        "en-cours",
-        &[("parseur", "fait"), ("parseur-2", "doing")],
-        "",
-    );
-    let out = f.semis(&["release", "S-0001"]);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let spec = f.read("specs/2026-12-13-hub.md");
-    assert!(spec.contains("statut: en-cours"), "spec: {spec}");
-    let releases = spec.split("releases:").nth(1).expect("bloc releases");
-    assert!(releases.contains("T-0001"), "spec: {spec}");
-    assert!(!releases.contains("T-0002"), "spec: {spec}");
-}
-
-#[test]
-fn release_refuses_when_nothing_is_left_to_deliver() {
-    let f = Fixture::new("git");
-    seed_delivery(
-        &f,
-        "livree",
-        &[("parseur", "fait")],
-        "releases:\n- date: 2026-12-13\n  tickets: [T-0001]\n",
-    );
-    let out = f.semis(&["release", "S-0001"]);
-    assert!(!out.status.success());
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("rien à livrer"), "stderr: {stderr}");
-}
-
-#[test]
-fn release_refuses_brouillon_spec() {
-    let f = Fixture::new("git");
-    seed_delivery(&f, "brouillon", &[], "");
-    let out = f.semis(&["release", "S-0001"]);
-    assert!(!out.status.success());
-    assert!(String::from_utf8_lossy(&out.stderr).contains("validez"));
-}
-
-#[test]
-fn ticket_on_released_spec_reopens_it_and_records_type() {
-    let f = Fixture::new("git");
-    seed_delivery(
-        &f,
-        "livree",
-        &[("parseur", "fait")],
-        "releases:\n- date: 2026-12-13\n  tickets: [T-0001]\n",
-    );
-    let out = f.semis(&[
-        "ticket", "--spec", "S-0001", "--titre", "Bug", "--type", "bug",
-    ]);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let spec = f.read("specs/2026-12-13-hub.md");
-    assert!(spec.contains("statut: en-cours"), "spec: {spec}");
-    let ticket = f.read("tickets/2026-12-13-bug.md");
-    assert!(ticket.contains("type: bug"), "ticket: {ticket}");
-
-    let plain = f.semis(&["ticket", "--spec", "S-0001", "--titre", "Tâche"]);
-    assert!(
-        plain.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&plain.stderr)
-    );
-    let tache = f.read("tickets/2026-12-13-tache.md");
-    assert!(!tache.contains("type:"), "ticket: {tache}");
-}
-
-#[test]
-fn ticket_rejects_unknown_type() {
-    let f = Fixture::new("git");
-    seed_delivery(&f, "validee", &[], "");
-    let out = f.semis(&[
-        "ticket",
-        "--spec",
-        "S-0001",
-        "--titre",
-        "X",
-        "--type",
-        "regression",
-    ]);
-    assert!(!out.status.success());
-}
-
-#[test]
-fn status_refuses_manual_spec_en_cours_and_livree() {
-    let f = Fixture::new("git");
-    seed_delivery(&f, "en-cours", &[("parseur", "doing")], "");
-    let out = f.semis(&["status", "S-0001", "livree"]);
-    assert!(!out.status.success());
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("semis release"), "stderr: {stderr}");
-
-    let out = f.semis(&["status", "S-0001", "en-cours"]);
-    assert!(!out.status.success());
-    assert!(
-        String::from_utf8_lossy(&out.stderr).contains("semis release"),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-}
-
-#[test]
-fn status_refuses_reopen_of_released_ticket_even_with_force() {
-    let f = Fixture::new("git");
-    seed_delivery(
-        &f,
-        "livree",
-        &[("parseur", "fait")],
-        "releases:\n- date: 2026-12-13\n  tickets: [T-0001]\n",
-    );
-    let out = f.semis(&["status", "T-0001", "todo", "--force"]);
-    assert!(!out.status.success());
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("livré"), "stderr: {stderr}");
-    let ticket = f.read("tickets/2026-12-13-parseur.md");
-    assert!(ticket.contains("statut: fait"), "ticket: {ticket}");
-}
-
-#[test]
-fn status_ticket_recomputes_spec_status_to_en_cours() {
-    let f = Fixture::new("git");
-    seed_delivery(&f, "validee", &[("parseur", "todo")], "");
-    let out = f.semis(&["status", "T-0001", "doing"]);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let spec = f.read("specs/2026-12-13-hub.md");
-    assert!(spec.contains("statut: en-cours"), "spec: {spec}");
-}
-
-#[test]
-fn status_abandoning_last_open_ticket_marks_spec_livree() {
-    let f = Fixture::new("git");
-    seed_delivery(
-        &f,
-        "en-cours",
-        &[("parseur", "fait"), ("parseur-2", "doing")],
-        "releases:\n- date: 2026-12-13\n  tickets: [T-0001]\n",
-    );
-    let out = f.semis(&["status", "T-0002", "abandonne"]);
-    assert!(
-        out.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let spec = f.read("specs/2026-12-13-hub.md");
-    assert!(spec.contains("statut: livree"), "spec: {spec}");
-}
-
 fn check_output(f: &Fixture) -> (bool, String) {
-    let out = f.semis(&["check"]);
+    let out = f.corpus(&["check"]);
     (
         out.status.success(),
         format!(
@@ -1353,148 +890,6 @@ fn check_output(f: &Fixture) -> (bool, String) {
             String::from_utf8_lossy(&out.stderr)
         ),
     )
-}
-
-#[test]
-fn check_rejects_release_with_unknown_ticket() {
-    let f = Fixture::new("git");
-    seed_delivery(
-        &f,
-        "livree",
-        &[("parseur", "fait")],
-        "releases:\n- date: 2026-12-13\n  tickets: [T-0001, T-9999]\n",
-    );
-    let (ok, output) = check_output(&f);
-    assert!(!ok, "sortie: {output}");
-    assert!(output.contains("T-9999"), "sortie: {output}");
-}
-
-#[test]
-fn check_rejects_release_of_foreign_ticket() {
-    let f = Fixture::new("git");
-    seed_delivery(
-        &f,
-        "en-cours",
-        &[("parseur", "fait")],
-        "releases:\n- date: 2026-12-13\n  tickets: [T-0002]\n",
-    );
-    f.write(
-        "ideas/2026-12-13-autre.md",
-        "---\nid: I-0002\ntitre: Autre\nstatut: promue\ncree: 2026-12-01\nmaj: 2026-12-01\norigine: session\ntags: []\nspec: specs/2026-12-13-autre.md\n---\n\n",
-    );
-    f.write(
-        "specs/2026-12-13-autre.md",
-        "---\nid: S-0002\ntitre: Autre\ndate: 2026-12-01\nmaj: 2026-12-01\nstatut: en-cours\nidee: ideas/2026-12-13-autre.md\norigine: session\ntickets: [T-0002]\n---\n\n",
-    );
-    f.write(
-        "tickets/2026-12-13-autre.md",
-        "---\nid: T-0002\ntitre: Autre\nstatut: fait\nspec: specs/2026-12-13-autre.md\nprojet: semis\norigine: session\nmaj: 2026-12-01\ndepends: []\ncommits: [abc1234]\n---\n\n",
-    );
-    let (ok, output) = check_output(&f);
-    assert!(!ok, "sortie: {output}");
-    assert!(output.contains("appartient"), "sortie: {output}");
-}
-
-#[test]
-fn check_rejects_release_with_open_ticket() {
-    let f = Fixture::new("git");
-    seed_delivery(
-        &f,
-        "livree",
-        &[("parseur", "todo")],
-        "releases:\n- date: 2026-12-13\n  tickets: [T-0001]\n",
-    );
-    let (ok, output) = check_output(&f);
-    assert!(!ok, "sortie: {output}");
-    assert!(output.contains("fait"), "sortie: {output}");
-}
-
-#[test]
-fn check_rejects_ticket_released_twice() {
-    let f = Fixture::new("git");
-    seed_delivery(
-        &f,
-        "livree",
-        &[("parseur", "fait")],
-        "releases:\n- date: 2026-12-12\n  tickets: [T-0001]\n- date: 2026-12-13\n  tickets: [T-0001]\n",
-    );
-    let (ok, output) = check_output(&f);
-    assert!(!ok, "sortie: {output}");
-    assert!(output.contains("deux fois"), "sortie: {output}");
-}
-
-#[test]
-fn check_rejects_decreasing_release_dates() {
-    let f = Fixture::new("git");
-    seed_delivery(
-        &f,
-        "livree",
-        &[("parseur", "fait"), ("parseur-2", "fait")],
-        "releases:\n- date: 2026-12-10\n  tickets: [T-0001]\n- date: 2026-12-05\n  tickets: [T-0002]\n",
-    );
-    let (ok, output) = check_output(&f);
-    assert!(!ok, "sortie: {output}");
-    assert!(output.contains("croissantes"), "sortie: {output}");
-}
-
-#[test]
-fn check_rejects_release_before_spec_date() {
-    let f = Fixture::new("git");
-    seed_delivery(
-        &f,
-        "livree",
-        &[("parseur", "fait")],
-        "releases:\n- date: 2026-11-01\n  tickets: [T-0001]\n",
-    );
-    let (ok, output) = check_output(&f);
-    assert!(!ok, "sortie: {output}");
-    assert!(output.contains("antérieure"), "sortie: {output}");
-}
-
-#[test]
-fn check_rejects_livree_without_release() {
-    let f = Fixture::new("git");
-    seed_delivery(&f, "livree", &[("parseur", "fait")], "");
-    let (ok, output) = check_output(&f);
-    assert!(!ok, "sortie: {output}");
-    assert!(output.contains("sans livraison"), "sortie: {output}");
-}
-
-#[test]
-fn check_rejects_livree_with_open_ticket() {
-    let f = Fixture::new("git");
-    seed_delivery(
-        &f,
-        "livree",
-        &[("parseur", "fait"), ("parseur-2", "todo")],
-        "releases:\n- date: 2026-12-13\n  tickets: [T-0001]\n",
-    );
-    let (ok, output) = check_output(&f);
-    assert!(!ok, "sortie: {output}");
-    assert!(output.contains("non livré"), "sortie: {output}");
-}
-
-#[test]
-fn check_rejects_en_cours_without_open_ticket() {
-    let f = Fixture::new("git");
-    seed_delivery(
-        &f,
-        "en-cours",
-        &[("parseur", "fait")],
-        "releases:\n- date: 2026-12-13\n  tickets: [T-0001]\n",
-    );
-    let (ok, output) = check_output(&f);
-    assert!(!ok, "sortie: {output}");
-    assert!(output.contains("sans travail ouvert"), "sortie: {output}");
-}
-
-#[test]
-fn check_rejects_validee_with_ticket() {
-    let f = Fixture::new("git");
-    seed_delivery(&f, "validee", &[("parseur", "todo")], "");
-    let (ok, output) = check_output(&f);
-    assert!(!ok, "sortie: {output}");
-    assert!(output.contains("ticket non livré"), "sortie: {output}");
 }
 
 #[test]
@@ -1522,24 +917,15 @@ fn check_rejects_self_suite_de() {
 }
 
 #[test]
-fn check_warns_about_done_ticket_never_released() {
-    let f = Fixture::new("git");
-    seed_delivery(&f, "en-cours", &[("parseur", "fait")], "");
-    let (ok, output) = check_output(&f);
-    assert!(ok, "sortie: {output}");
-    assert!(output.contains("non livré"), "sortie: {output}");
-}
-
-#[test]
 fn new_records_suite_de_link() {
     let f = Fixture::new("git");
-    let first = f.semis(&["new", "Besoin initial"]);
+    let first = f.corpus(&["new", "Besoin initial"]);
     assert!(
         first.status.success(),
         "stderr: {}",
         String::from_utf8_lossy(&first.stderr)
     );
-    let out = f.semis(&["new", "Besoin changé", "--suite-de", "I-0001"]);
+    let out = f.corpus(&["new", "Besoin changé", "--suite-de", "I-0001"]);
     assert!(
         out.status.success(),
         "stderr: {}",
@@ -1553,7 +939,7 @@ fn new_records_suite_de_link() {
 #[test]
 fn new_refuses_unknown_suite_de() {
     let f = Fixture::new("git");
-    let out = f.semis(&["new", "Orpheline", "--suite-de", "I-9999"]);
+    let out = f.corpus(&["new", "Orpheline", "--suite-de", "I-9999"]);
     assert!(!out.status.success());
     assert!(
         String::from_utf8_lossy(&out.stderr).contains("suite_de"),

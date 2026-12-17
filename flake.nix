@@ -1,5 +1,5 @@
 {
-  description = "semis — CLI d'un corpus d'idées, specs et tickets";
+  description = "corpus — CLI d'un corpus centralisé (idées, specs, domaines, documentation)";
 
   inputs.nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
 
@@ -17,8 +17,8 @@
       packages = forAll (
         _system: pkgs:
         let
-          semis = pkgs.rustPlatform.buildRustPackage {
-            pname = "semis";
+          corpus = pkgs.rustPlatform.buildRustPackage {
+            pname = "corpus";
             version = "0.1.0";
             src = self;
             cargoLock.lockFile = ./Cargo.lock;
@@ -28,8 +28,8 @@
           };
         in
         {
-          inherit semis;
-          default = semis;
+          inherit corpus;
+          default = corpus;
         }
       );
 
@@ -37,7 +37,7 @@
       # `cargo test` ne partiraient qu'à la construction du paquet.
       checks = forAll (
         system: _pkgs: {
-          default = self.packages.${system}.semis;
+          default = self.packages.${system}.corpus;
         }
       );
 

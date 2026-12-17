@@ -5,12 +5,12 @@ use clap::{Parser, Subcommand};
 use crate::commands::domain;
 use crate::model::Origin;
 
-/// Hub d'idées, specs et tickets pour le workflow agentique.
+/// Corpus centralisé : idées, specs, domaines et documentation.
 #[derive(Debug, Parser)]
-#[command(name = "semis", version, about)]
+#[command(name = "corpus", version, about)]
 pub struct Cli {
-    /// Racine du hub (défaut : SEMIS_HOME, puis remontée depuis le dossier courant).
-    #[arg(long, global = true, env = "SEMIS_HOME")]
+    /// Racine du corpus (défaut : CORPUS_HOME, puis remontée depuis le dossier courant).
+    #[arg(long, global = true, env = "CORPUS_HOME")]
     pub root: Option<PathBuf>,
 
     #[command(subcommand)]
@@ -22,7 +22,7 @@ pub enum Cmd {
     /// Affiche la version.
     Version,
 
-    /// Liste les documents (idée, spec, ticket).
+    /// Liste les documents (idée, spec).
     List {
         /// Filtre par statut.
         #[arg(long)]
@@ -37,11 +37,11 @@ pub enum Cmd {
 
     /// Affiche un document par id ou nom de fichier.
     Show {
-        /// `I-0001`, `S-0001`, `T-0001` ou le stem du fichier.
+        /// `I-0001`, `S-0001` ou le stem du fichier.
         reference: String,
     },
 
-    /// Gère les fiches de vocabulaire de domaine (`domains/`).
+    /// Gère les fiches de vocabulaire de domaine (`projects/<projet>/domains/`).
     Domain {
         #[command(subcommand)]
         cmd: domain::Cmd,
@@ -53,43 +53,9 @@ pub enum Cmd {
         idea: String,
     },
 
-    /// Crée un ticket et le lie dans les deux sens à sa spec.
-    Ticket {
-        /// Spec validée (`S-0001` ou stem).
-        #[arg(long)]
-        spec: String,
-        /// Titre du ticket.
-        #[arg(long)]
-        titre: String,
-        /// Slug de projet cible.
-        #[arg(long)]
-        projet: Option<String>,
-        /// Ticket dont dépend celui-ci (répétable).
-        #[arg(long = "depends")]
-        depends: Vec<String>,
-        /// Espèce du ticket.
-        #[arg(long = "type", value_enum, default_value = "tache")]
-        ticket_type: crate::model::TicketType,
-    },
-
-    /// Enregistre une livraison des tickets faits de la spec.
-    Release {
-        /// Spec livrée (`S-0001` ou stem).
-        spec: String,
-    },
-
-    /// Ajoute un commit à un ticket.
-    Link {
-        /// Ticket ciblé (`T-0001` ou stem).
-        ticket: String,
-        /// SHA du commit.
-        #[arg(long)]
-        commit: String,
-    },
-
     /// Change le statut d'un document (transitions validées).
     Status {
-        /// Document ciblé (`I-0001`, `S-0001`, `T-0001` ou stem).
+        /// Document ciblé (`I-0001`, `S-0001` ou stem).
         reference: String,
         /// Nouveau statut.
         statut: String,
@@ -98,18 +64,32 @@ pub enum Cmd {
         force: bool,
     },
 
-    /// Vérifie les invariants du hub (liens, IDs, transitions).
+    /// Vérifie les invariants du corpus (frontmatter, liens, structure).
     Check,
 
-    /// Répare les IDs dupliqués et leurs références.
-    Renumber,
-
-    /// Revue des idées, specs et tickets qui dorment (aucune mutation).
-    Digest {
+    /// Paquet de contexte d'un projet ou d'une spec (lecture seule).
+    Context {
+        /// Cible : `S-nnnn`, `I-nnnn` ou slug de projet.
+        target: Option<String>,
+        /// Déduit le projet du dépôt git courant.
+        #[arg(long)]
+        here: bool,
         /// Sortie JSON.
         #[arg(long)]
         json: bool,
     },
+
+    /// Recherche insensible à la casse dans le corpus (lecture seule).
+    Search {
+        /// Termes recherchés.
+        termes: Vec<String>,
+        /// Sortie JSON.
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Serveur MCP stdio en lecture seule.
+    Mcp,
 
     /// Capture une idée (une phrase, aucun tri).
     New {

@@ -1,53 +1,42 @@
-# semis — CLI d'un corpus d'idées, specs et tickets
+# corpus — CLI du corpus centralisé
 
-`semis` tient les invariants d'un corpus Markdown versionné : une idée est
-capturée en une phrase, mûrit par conversation, devient une spec, puis se
-découpe en tickets traçables jusqu'aux commits. L'humain et l'agent écrivent la
-prose ; la CLI possède les statuts, les liens et les transitions — le modèle ne
-décide jamais d'un statut qu'il ne peut pas vérifier.
+`corpus` lit et fait vivre un corpus Markdown versionné : idées (`ideas/`),
+spécifications par projet (`projects/<slug>/specs/`), fiches de domaine
+(`projects/<slug>/domains/`) et documentation (`docs/`). Kaneo reste la seule
+source de vérité des tickets ; la CLI ne crée ni ne modifie de tickets.
 
-L'outil ne sait pas où vit un corpus : il le découvre par `--root`, par
-`SEMIS_HOME`, ou en remontant depuis le dossier courant. Le corpus de référence
-reste privé, dans un autre dépôt ; ce dépôt-ci ne contient que le programme.
+Le corpus de référence vit dans un autre dépôt (`Logik-Dev/corpus`). La CLI ne
+contient aucune donnée : elle découvre la racine par `--root`, par
+`CORPUS_HOME`, ou en remontant depuis le dossier courant.
 
 ## Construire
 
 ```bash
-nix build .#semis
-./result/bin/semis version
+nix build .#corpus
+./result/bin/corpus version
 
 # ou, sans construire :
 nix run . -- version
 ```
 
-## Format du corpus
-
-```
-ideas/    une fiche par idée, journal daté en ajout seul
-specs/    une spec par idée promue
-tickets/  un ticket par étape
-domains/  vocabulaire de domaine par application
-```
-
-Frontmatter YAML plat, corps Markdown, identifiants stables `I-nnnn`, `S-nnnn`,
-`T-nnnn`, noms de fichiers datés et jamais renommés.
-
 ## Commandes
 
 ```
-semis new "<titre>" [--note …] [--tag …] [--suite-de I-nnnn]
-semis list [--statut …] [--tag …] [--projet …]
-semis show <id|slug>
-semis status <id> <statut> [--force]
-semis promote <I-id>
-semis ticket --spec <S-id> --titre "…" [--type tache|bug|evolution]
-semis link <T-id> --commit <sha>
-semis release <S-id>
-semis domain new|list|show <app>
-semis check
-semis digest [--json]
-semis renumber
+corpus new "<titre>" [--note …] [--tag …] [--suite-de I-nnnn] [--projet <slug>]
+corpus list [--statut …] [--tag …] [--projet …] [--json]
+corpus show <id|slug> [--json]
+corpus status <id> <statut> [--force]
+corpus promote <I-nnnn> --projet <slug>
+corpus domain new|list|show <app> [--projet <slug>]
+corpus check [--json]
+corpus context [--here | <S-nnnn|I-nnnn|slug>] [--json]
+corpus search <termes…> [--json]
+corpus mcp
 ```
+
+`corpus context --here` produit un paquet court : la fiche du projet, les
+règles partagées et l'index des docs/specs/domaines, sans le corps des docs.
+`corpus mcp` expose la lecture du corpus via MCP stdio.
 
 ## Vérifier
 

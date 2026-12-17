@@ -14,7 +14,7 @@ impl Repo {
     pub fn open(root: Option<&Path>) -> Result<Repo> {
         let root = match root {
             Some(path) => path.to_path_buf(),
-            None => match std::env::var_os("SEMIS_HOME") {
+            None => match std::env::var_os("CORPUS_HOME") {
                 Some(value) => PathBuf::from(value),
                 None => {
                     let mut dir = std::env::current_dir().context("dossier courant")?;
@@ -23,7 +23,7 @@ impl Repo {
                             break dir;
                         }
                         if !dir.pop() {
-                            bail!("not a semis repository (run from the hub or set SEMIS_HOME)");
+                            bail!("not a corpus repository (run from the hub or set CORPUS_HOME)");
                         }
                     }
                 }
@@ -32,7 +32,7 @@ impl Repo {
         let root = std::fs::canonicalize(&root).unwrap_or(root);
         if !is_hub(&root) {
             bail!(
-                "{} is not a semis repository (missing ideas/, specs/ or tickets/)",
+                "{} is not a corpus repository (missing ideas/, specs/ or tickets/)",
                 root.display()
             );
         }

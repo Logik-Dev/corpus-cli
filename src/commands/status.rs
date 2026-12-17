@@ -14,7 +14,7 @@ pub fn run(repo: &Repo, reference: &str, new_status: &str, force: bool) -> Resul
     let from = doc.statut();
     if doc.kind() == Kind::Spec && matches!(new_status, "en-cours" | "livree") {
         bail!(
-            "le statut `{new_status}` est déduit : il est posé par `semis release` ou par la création d'un ticket"
+            "le statut `{new_status}` est déduit : il est posé par la livraison ou par la création d'un ticket"
         );
     }
     if let Meta::Ticket(ticket) = &doc.meta
@@ -32,7 +32,7 @@ pub fn run(repo: &Repo, reference: &str, new_status: &str, force: bool) -> Resul
         && let Meta::Idea(idea) = &doc.meta
         && idea.spec.is_none()
     {
-        bail!("utilise `semis promote` pour lier une spec avant le statut `promue`");
+        bail!("utilise `corpus promote` pour lier une spec avant le statut `promue`");
     }
 
     let text = std::fs::read_to_string(&doc.path)?;
