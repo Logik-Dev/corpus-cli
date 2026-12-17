@@ -82,6 +82,7 @@ mod tests {
             maj: chrono::NaiveDate::from_ymd_opt(2026, 12, 13).unwrap(),
             origine: crate::model::Origin::Session,
             tags: vec![],
+            projet: None,
             spec: None,
             suite_de: None,
         };

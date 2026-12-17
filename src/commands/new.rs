@@ -12,6 +12,7 @@ pub struct NewArgs {
     pub titre: String,
     pub note: Option<String>,
     pub tags: Vec<String>,
+    pub projet: Option<String>,
     pub origine: Origin,
     pub allow_dirty: bool,
     pub offline: bool,
@@ -21,12 +22,15 @@ pub struct NewArgs {
 pub fn run(repo: &Repo, args: NewArgs) -> Result<()> {
     preflight(repo, args.allow_dirty, args.offline)?;
     if let Some(target) = &args.suite_de {
-        let docs = repo.docs()?;
+        let docs = repo.documents()?;
         match docs.iter().find(|doc| doc.id() == target) {
             Some(doc) if doc.kind() == Kind::Idea => {}
             Some(_) => bail!("suite_de {target} n'est pas une idée"),
             None => bail!("suite_de absente: {target}"),
         }
+    }
+    if let Some(projet) = &args.projet {
+        repo.ensure_project(projet)?;
     }
 
     let today = slug::today();
@@ -35,7 +39,7 @@ pub fn run(repo: &Repo, args: NewArgs) -> Result<()> {
     if slug.is_empty() {
         slug = "idee".to_string();
     }
-    let path = repo.unique_doc_path(Kind::Idea, today, &slug);
+    let path = repo.unique_idea_path(today, &slug);
 
     let idea = Idea {
         id: id.clone(),
@@ -45,6 +49,7 @@ pub fn run(repo: &Repo, args: NewArgs) -> Result<()> {
         maj: today,
         origine: args.origine,
         tags: args.tags,
+        projet: args.projet,
         spec: None,
         suite_de: args.suite_de,
     };

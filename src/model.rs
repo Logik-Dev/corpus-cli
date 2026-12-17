@@ -7,7 +7,6 @@ use serde::{Deserialize, Serialize};
 pub enum Kind {
     Idea,
     Spec,
-    Ticket,
 }
 
 impl Kind {
@@ -15,7 +14,6 @@ impl Kind {
         match self {
             Kind::Idea => "I",
             Kind::Spec => "S",
-            Kind::Ticket => "T",
         }
     }
 
@@ -23,7 +21,13 @@ impl Kind {
         match self {
             Kind::Idea => "ideas",
             Kind::Spec => "specs",
-            Kind::Ticket => "tickets",
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Kind::Idea => "idea",
+            Kind::Spec => "spec",
         }
     }
 }
@@ -70,52 +74,6 @@ impl SpecStatus {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum TicketStatus {
-    Todo,
-    Doing,
-    Bloque,
-    Fait,
-    Abandonne,
-}
-
-/// Espèce d'un ticket. `tache` est le défaut et n'est pas écrit dans la fiche.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, clap::ValueEnum)]
-#[serde(rename_all = "lowercase")]
-pub enum TicketType {
-    Bug,
-    Evolution,
-    #[default]
-    Tache,
-}
-
-impl TicketType {
-    pub fn is_tache(&self) -> bool {
-        matches!(self, TicketType::Tache)
-    }
-}
-
-/// Cycle clos d'un lot de tickets `fait`, inscrit par `semis release`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Release {
-    pub date: NaiveDate,
-    #[serde(default)]
-    pub tickets: Vec<String>,
-}
-
-impl TicketStatus {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            TicketStatus::Todo => "todo",
-            TicketStatus::Doing => "doing",
-            TicketStatus::Bloque => "bloque",
-            TicketStatus::Fait => "fait",
-            TicketStatus::Abandonne => "abandonne",
-        }
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, clap::ValueEnum)]
 #[serde(rename_all = "lowercase")]
 pub enum Origin {
@@ -124,11 +82,29 @@ pub enum Origin {
     Import,
 }
 
-/// Fiche vivante du vocabulaire d'une application (`domains/<app>.md`).
+/// Fiche vivante du vocabulaire d'une application (`projects/<projet>/domains/<app>.md`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Domain {
     pub app: String,
+    pub projet: String,
     pub maj: NaiveDate,
+}
+
+/// Métadonnées d'un projet (`projects/<projet>/project.md`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Project {
+    pub projet: String,
+    pub repos: Vec<String>,
+    pub resume: String,
+}
+
+/// Métadonnées d'une page de documentation (`docs/**/*.md`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocMeta {
+    pub projet: String,
+    pub resume: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub titre: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -142,6 +118,8 @@ pub struct Idea {
     #[serde(default)]
     pub tags: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub projet: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spec: Option<String>,
     /// Idée dont le besoin a changé (`I-nnnn`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -153,39 +131,20 @@ pub struct Spec {
     pub id: String,
     pub titre: String,
     pub statut: SpecStatus,
+    pub projet: String,
     pub idee: String,
+    pub resume: String,
     pub date: NaiveDate,
     pub maj: NaiveDate,
     pub origine: Origin,
-    #[serde(default)]
-    pub tickets: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub releases: Vec<Release>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Ticket {
-    pub id: String,
-    pub titre: String,
-    pub statut: TicketStatus,
-    pub spec: String,
-    #[serde(rename = "type", default, skip_serializing_if = "TicketType::is_tache")]
-    pub ticket_type: TicketType,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub projet: Option<String>,
-    pub origine: Origin,
-    pub maj: NaiveDate,
-    #[serde(default)]
-    pub depends: Vec<String>,
-    #[serde(default)]
-    pub commits: Vec<String>,
+    pub domaines: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
 pub enum Meta {
     Idea(Idea),
     Spec(Spec),
-    Ticket(Ticket),
 }
 
 impl Meta {
@@ -193,7 +152,6 @@ impl Meta {
         match self {
             Meta::Idea(_) => Kind::Idea,
             Meta::Spec(_) => Kind::Spec,
-            Meta::Ticket(_) => Kind::Ticket,
         }
     }
 
@@ -201,7 +159,6 @@ impl Meta {
         match self {
             Meta::Idea(d) => &d.id,
             Meta::Spec(d) => &d.id,
-            Meta::Ticket(d) => &d.id,
         }
     }
 
@@ -209,7 +166,6 @@ impl Meta {
         match self {
             Meta::Idea(d) => &d.titre,
             Meta::Spec(d) => &d.titre,
-            Meta::Ticket(d) => &d.titre,
         }
     }
 
@@ -217,7 +173,20 @@ impl Meta {
         match self {
             Meta::Idea(d) => d.statut.as_str(),
             Meta::Spec(d) => d.statut.as_str(),
-            Meta::Ticket(d) => d.statut.as_str(),
+        }
+    }
+
+    pub fn projet(&self) -> Option<&str> {
+        match self {
+            Meta::Idea(d) => d.projet.as_deref(),
+            Meta::Spec(d) => Some(d.projet.as_str()),
+        }
+    }
+
+    pub fn resume(&self) -> Option<&str> {
+        match self {
+            Meta::Idea(_) => None,
+            Meta::Spec(d) => Some(d.resume.as_str()),
         }
     }
 }
@@ -244,6 +213,10 @@ impl Document {
     pub fn statut(&self) -> &'static str {
         self.meta.statut()
     }
+
+    pub fn projet(&self) -> Option<&str> {
+        self.meta.projet()
+    }
 }
 
 #[cfg(test)]
@@ -265,30 +238,25 @@ mod tests {
     fn kind_prefixes_and_dirs() {
         assert_eq!(Kind::Idea.prefix(), "I");
         assert_eq!(Kind::Spec.dir(), "specs");
-        assert_eq!(Kind::Ticket.prefix(), "T");
     }
 
     #[test]
     fn domain_round_trips() {
         let domain = Domain {
-            app: "semis".into(),
+            app: "corpus".into(),
+            projet: "nixos-config".into(),
             maj: chrono::NaiveDate::from_ymd_opt(2026, 12, 13).unwrap(),
         };
         let yaml = serde_yaml::to_string(&domain).unwrap();
         let back: Domain = serde_yaml::from_str(&yaml).unwrap();
-        assert_eq!(back.app, "semis");
+        assert_eq!(back.app, "corpus");
+        assert_eq!(back.projet, "nixos-config");
         assert_eq!(back.maj, domain.maj);
-    }
-
-    fn ticket_yaml(extra: &str) -> String {
-        format!(
-            "id: T-0001\ntitre: Test\nstatut: todo\nspec: specs/x.md\norigine: session\nmaj: 2026-12-13\n{extra}"
-        )
     }
 
     fn spec_yaml(extra: &str) -> String {
         format!(
-            "id: S-0001\ntitre: Test\nstatut: livree\nidee: ideas/x.md\ndate: 2026-12-13\nmaj: 2026-12-19\norigine: session\ntickets: [T-0001]\n{extra}"
+            "id: S-0001\ntitre: Test\nstatut: validee\nprojet: nixos-config\nidee: ideas/x.md\nresume: Une spec\ndate: 2026-12-13\nmaj: 2026-12-19\norigine: session\n{extra}"
         )
     }
 
@@ -299,60 +267,39 @@ mod tests {
     }
 
     #[test]
-    fn ticket_type_defaults_to_tache_and_is_omitted() {
-        let ticket: Ticket = serde_yaml::from_str(&ticket_yaml("")).unwrap();
-        assert_eq!(ticket.ticket_type, TicketType::Tache);
-        let yaml = serde_yaml::to_string(&ticket).unwrap();
-        assert!(!yaml.contains("type:"));
+    fn spec_requires_resume_in_frontmatter() {
+        let yaml = spec_yaml("").replace("resume: Une spec\n", "");
+        let err = serde_yaml::from_str::<Spec>(&yaml).unwrap_err();
+        assert!(err.to_string().contains("resume"), "err: {err}");
     }
 
     #[test]
-    fn ticket_type_serializes_bug() {
-        let ticket: Ticket = serde_yaml::from_str(&ticket_yaml("type: bug\n")).unwrap();
-        assert_eq!(ticket.ticket_type, TicketType::Bug);
-        let yaml = serde_yaml::to_string(&ticket).unwrap();
-        assert!(yaml.contains("type: bug"));
-    }
-
-    #[test]
-    fn ticket_type_rejects_unknown() {
-        assert!(serde_yaml::from_str::<Ticket>(&ticket_yaml("type: regression\n")).is_err());
-    }
-
-    #[test]
-    fn spec_releases_round_trip() {
-        let yaml = spec_yaml(
-            "releases:\n- date: 2026-12-14\n  tickets: [T-0001, T-0002]\n- date: 2026-12-19\n  tickets: [T-0007]\n",
-        );
-        let spec: Spec = serde_yaml::from_str(&yaml).unwrap();
-        assert_eq!(spec.releases.len(), 2);
-        assert_eq!(spec.releases[0].tickets, vec!["T-0001", "T-0002"]);
-        assert_eq!(
-            spec.releases[1].date,
-            chrono::NaiveDate::from_ymd_opt(2026, 12, 19).unwrap()
-        );
+    fn spec_domaines_round_trip_and_are_omitted_when_empty() {
+        let spec: Spec = serde_yaml::from_str(&spec_yaml("domaines: [hub]\n")).unwrap();
+        assert_eq!(spec.domaines, vec!["hub"]);
         let back: Spec = serde_yaml::from_str(&serde_yaml::to_string(&spec).unwrap()).unwrap();
-        assert_eq!(back.releases, spec.releases);
+        assert_eq!(back.domaines, spec.domaines);
+
+        let plain: Spec = serde_yaml::from_str(&spec_yaml("")).unwrap();
+        assert!(plain.domaines.is_empty());
+        assert!(!serde_yaml::to_string(&plain).unwrap().contains("domaines"));
     }
 
     #[test]
-    fn spec_without_releases_omits_the_field() {
-        let spec: Spec = serde_yaml::from_str(&spec_yaml("")).unwrap();
-        assert!(spec.releases.is_empty());
-        let yaml = serde_yaml::to_string(&spec).unwrap();
-        assert!(!yaml.contains("releases"));
-    }
-
-    #[test]
-    fn idea_suite_de_round_trips_and_is_omitted_when_absent() {
-        let idea: Idea = serde_yaml::from_str(&idea_yaml("suite_de: I-0011\n")).unwrap();
+    fn idea_suite_de_and_projet_round_trip() {
+        let idea: Idea =
+            serde_yaml::from_str(&idea_yaml("suite_de: I-0011\nprojet: nixos-config\n")).unwrap();
         assert_eq!(idea.suite_de.as_deref(), Some("I-0011"));
+        assert_eq!(idea.projet.as_deref(), Some("nixos-config"));
         let yaml = serde_yaml::to_string(&idea).unwrap();
         assert!(yaml.contains("suite_de: I-0011"));
+        assert!(yaml.contains("projet: nixos-config"));
 
         let plain: Idea = serde_yaml::from_str(&idea_yaml("")).unwrap();
         assert_eq!(plain.suite_de, None);
+        assert_eq!(plain.projet, None);
         let yaml = serde_yaml::to_string(&plain).unwrap();
         assert!(!yaml.contains("suite_de"));
+        assert!(!yaml.contains("projet"));
     }
 }

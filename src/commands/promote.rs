@@ -1,17 +1,18 @@
 use anyhow::{Result, anyhow, bail};
 
-use crate::commands::{find, preflight};
+use crate::commands::{find, preflight, relative};
 use crate::frontmatter;
 use crate::model::{IdeaStatus, Kind, Meta, Spec, SpecStatus};
 use crate::repo::Repo;
 use crate::slug;
 use crate::vcs::Vcs;
 
-const SKELETON: &str = "## Intention\n\n## Objectifs / non-objectifs\n\n## Approches examinées\n\n## Domaine\n\nVocabulaire, frontières et invariants : `domains/<app>.md` (créer avec `semis domain new` à la validation).\n\n## Design\n\n## Découpage\n";
+const SKELETON: &str = "## Intention\n\n## Objectifs / non-objectifs\n\n## Approches examinées\n\n## Domaine\n\nVocabulaire, frontières et invariants : `projects/<projet>/domains/<app>.md` (créer avec `corpus domain new <app> --projet <projet>` à la validation).\n\n## Design\n\n## Découpage\n";
 
-pub fn run(repo: &Repo, reference: &str) -> Result<()> {
+pub fn run(repo: &Repo, reference: &str, projet: &str) -> Result<()> {
     preflight(repo, false, false)?;
-    let docs = repo.docs()?;
+    repo.ensure_project(projet)?;
+    let docs = repo.documents()?;
     let doc = find(&docs, reference).ok_or_else(|| anyhow!("introuvable: {reference}"))?;
     let Meta::Idea(idea) = &doc.meta else {
         bail!("{reference} n'est pas une idée");
@@ -42,34 +43,27 @@ pub fn run(repo: &Repo, reference: &str) -> Result<()> {
         });
     }
     let file_slug = file_slug.expect("slug non vide");
-    let path = repo.unique_doc_path(Kind::Spec, today, &file_slug);
-    let idea_rel = doc
-        .path
-        .strip_prefix(repo.path())
-        .unwrap_or(&doc.path)
-        .display()
-        .to_string();
-    let spec_rel = path
-        .strip_prefix(repo.path())
-        .unwrap_or(&path)
-        .display()
-        .to_string();
+    let path = repo.unique_spec_path(projet, today, &file_slug);
+    let idea_rel = relative(repo, &doc.path);
+    let spec_rel = relative(repo, &path);
 
     let spec = Spec {
         id: id.clone(),
         titre: idea.titre.clone(),
         statut: SpecStatus::Brouillon,
+        projet: projet.to_string(),
         idee: idea_rel,
+        resume: idea.titre.clone(),
         date: today,
         maj: today,
         origine: idea.origine,
-        tickets: Vec::new(),
-        releases: Vec::new(),
+        domaines: Vec::new(),
     };
     std::fs::write(&path, frontmatter::render(&spec, SKELETON))?;
 
     let idea_text = std::fs::read_to_string(&doc.path)?;
     let idea_text = frontmatter::update_field(&idea_text, "statut", "promue".into())?;
+    let idea_text = frontmatter::update_field(&idea_text, "projet", projet.to_string().into())?;
     let idea_text = frontmatter::update_field(&idea_text, "spec", spec_rel.clone().into())?;
     let idea_text = frontmatter::update_field(&idea_text, "maj", today.to_string().into())?;
     std::fs::write(&doc.path, idea_text)?;

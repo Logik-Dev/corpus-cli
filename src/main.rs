@@ -37,6 +37,7 @@ fn run() -> Result<()> {
             statut,
             tag,
             projet,
+            json,
         } => {
             let repo = Repo::open(cli.root.as_deref())?;
             list::run(
@@ -45,24 +46,25 @@ fn run() -> Result<()> {
                     statut,
                     tag,
                     projet,
+                    json,
                 },
             )
         }
-        Cmd::Show { reference } => {
+        Cmd::Show { reference, json } => {
             let repo = Repo::open(cli.root.as_deref())?;
-            show::run(&repo, &reference)
+            show::run(&repo, &reference, json)
         }
         Cmd::Domain { cmd } => {
             let repo = Repo::open(cli.root.as_deref())?;
             domain::run(&repo, cmd)
         }
-        Cmd::Promote { idea } => {
+        Cmd::Promote { idea, projet } => {
             let repo = Repo::open(cli.root.as_deref())?;
-            promote::run(&repo, &idea)
+            promote::run(&repo, &idea, &projet)
         }
-        Cmd::Check => {
+        Cmd::Check { json } => {
             let repo = Repo::open(cli.root.as_deref())?;
-            check::run(&repo)
+            check::run(&repo, json)
         }
         Cmd::Context { .. } => anyhow::bail!("`corpus context` est implémenté à la task 3"),
         Cmd::Search { .. } => anyhow::bail!("`corpus search` est implémenté à la task 3"),
@@ -79,6 +81,7 @@ fn run() -> Result<()> {
             titre,
             note,
             tag,
+            projet,
             origine,
             allow_dirty,
             offline,
@@ -91,6 +94,7 @@ fn run() -> Result<()> {
                     titre,
                     note,
                     tags: tag,
+                    projet,
                     origine,
                     allow_dirty,
                     offline,

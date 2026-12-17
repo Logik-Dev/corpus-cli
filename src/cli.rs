@@ -30,15 +30,21 @@ pub enum Cmd {
         /// Filtre les idées par tag.
         #[arg(long)]
         tag: Option<String>,
-        /// Filtre les tickets par projet.
+        /// Filtre par projet.
         #[arg(long)]
         projet: Option<String>,
+        /// Sortie JSON.
+        #[arg(long)]
+        json: bool,
     },
 
     /// Affiche un document par id ou nom de fichier.
     Show {
         /// `I-0001`, `S-0001` ou le stem du fichier.
         reference: String,
+        /// Sortie JSON.
+        #[arg(long)]
+        json: bool,
     },
 
     /// Gère les fiches de vocabulaire de domaine (`projects/<projet>/domains/`).
@@ -49,8 +55,11 @@ pub enum Cmd {
 
     /// Promeut une idée mure en spec (crée `S-nnnn` et lie l'idée).
     Promote {
-        /// Idée à promouvoir (`I-0001` ou stem).
+        /// Idée à promouvoir (`I-nnnn` ou stem).
         idea: String,
+        /// Projet cible de la spec.
+        #[arg(long)]
+        projet: String,
     },
 
     /// Change le statut d'un document (transitions validées).
@@ -59,13 +68,17 @@ pub enum Cmd {
         reference: String,
         /// Nouveau statut.
         statut: String,
-        /// Autorise les réouvertures (`fait` → `todo`).
+        /// Autorise les transitions hors cycle normal.
         #[arg(long)]
         force: bool,
     },
 
     /// Vérifie les invariants du corpus (frontmatter, liens, structure).
-    Check,
+    Check {
+        /// Sortie JSON.
+        #[arg(long)]
+        json: bool,
+    },
 
     /// Paquet de contexte d'un projet ou d'une spec (lecture seule).
     Context {
@@ -101,6 +114,9 @@ pub enum Cmd {
         /// Tag libre (répétable).
         #[arg(long = "tag")]
         tag: Vec<String>,
+        /// Projet associé à l'idée.
+        #[arg(long)]
+        projet: Option<String>,
         /// Origine de la capture.
         #[arg(long, value_enum, default_value = "session")]
         origine: Origin,

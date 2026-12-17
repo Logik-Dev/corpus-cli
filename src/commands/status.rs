@@ -1,32 +1,18 @@
 use anyhow::{Result, anyhow, bail};
 
-use crate::commands::{find, preflight, sync_spec_status};
+use crate::commands::{find, preflight};
 use crate::frontmatter;
-use crate::model::{Document, Kind, Meta, Ticket};
+use crate::model::{Kind, Meta};
 use crate::repo::Repo;
 use crate::slug;
 use crate::vcs::Vcs;
 
 pub fn run(repo: &Repo, reference: &str, new_status: &str, force: bool) -> Result<()> {
     preflight(repo, false, false)?;
-    let docs = repo.docs()?;
+    let docs = repo.documents()?;
     let doc = find(&docs, reference).ok_or_else(|| anyhow!("introuvable: {reference}"))?;
     let from = doc.statut();
-    if doc.kind() == Kind::Spec && matches!(new_status, "en-cours" | "livree") {
-        bail!(
-            "le statut `{new_status}` est déduit : il est posé par la livraison ou par la création d'un ticket"
-        );
-    }
-    if let Meta::Ticket(ticket) = &doc.meta
-        && from == "fait"
-        && new_status == "todo"
-        && is_released(repo, &docs, ticket)
-    {
-        bail!("ticket livré : un correctif passe par un nouveau ticket, pas par une réouverture");
-    }
-    if !allowed(doc.kind(), from, new_status, force) {
-        bail!("transition refusée: {from} -> {new_status}");
-    }
+
     if doc.kind() == Kind::Idea
         && new_status == "promue"
         && let Meta::Idea(idea) = &doc.meta
@@ -34,19 +20,14 @@ pub fn run(repo: &Repo, reference: &str, new_status: &str, force: bool) -> Resul
     {
         bail!("utilise `corpus promote` pour lier une spec avant le statut `promue`");
     }
+    if !allowed(doc.kind(), from, new_status, force) {
+        bail!("transition refusée: {from} -> {new_status}");
+    }
 
     let text = std::fs::read_to_string(&doc.path)?;
     let text = frontmatter::update_field(&text, "statut", new_status.into())?;
     let text = frontmatter::update_field(&text, "maj", slug::today().to_string().into())?;
     std::fs::write(&doc.path, text)?;
-    if let Meta::Ticket(ticket) = &doc.meta {
-        // Un lien cassé est déjà signalé par `check` ; `status` ne doit pas
-        // échouer pour autant.
-        let spec_path = repo.path().join(&ticket.spec);
-        if spec_path.exists() {
-            sync_spec_status(repo, &spec_path)?;
-        }
-    }
     Vcs::commit(
         repo.path(),
         &format!("status({}): {from} -> {new_status}", doc.id()),
@@ -55,21 +36,10 @@ pub fn run(repo: &Repo, reference: &str, new_status: &str, force: bool) -> Resul
     Ok(())
 }
 
-fn is_released(repo: &Repo, docs: &[Document], ticket: &Ticket) -> bool {
-    let spec_path = repo.path().join(&ticket.spec);
-    docs.iter().any(|doc| match &doc.meta {
-        Meta::Spec(spec) => {
-            doc.path == spec_path
-                && spec
-                    .releases
-                    .iter()
-                    .any(|release| release.tickets.contains(&ticket.id))
-        }
-        _ => false,
-    })
-}
-
 pub fn allowed(kind: Kind, from: &str, to: &str, force: bool) -> bool {
+    if force && from != to {
+        return true;
+    }
     match kind {
         Kind::Idea => matches!(
             (from, to),
@@ -79,19 +49,10 @@ pub fn allowed(kind: Kind, from: &str, to: &str, force: bool) -> bool {
             (from, to),
             ("brouillon", "validee")
                 | ("validee", "en-cours")
+                | ("validee", "livree")
                 | ("en-cours", "livree")
                 | (_, "abandonnee")
         ),
-        Kind::Ticket => match (from, to) {
-            ("todo", "doing")
-            | ("doing", "bloque")
-            | ("bloque", "doing")
-            | ("doing", "fait")
-            | ("bloque", "fait") => true,
-            ("fait", "todo") => force,
-            (_, "abandonne") => true,
-            _ => false,
-        },
     }
 }
 
@@ -105,18 +66,16 @@ mod tests {
         assert!(allowed(Kind::Idea, "mure", "promue", false));
         assert!(!allowed(Kind::Idea, "graine", "promue", false));
         assert!(allowed(Kind::Idea, "graine", "abandonnee", false));
-    }
-
-    #[test]
-    fn ticket_force_is_required_to_reopen() {
-        assert!(!allowed(Kind::Ticket, "fait", "todo", false));
-        assert!(allowed(Kind::Ticket, "fait", "todo", true));
+        assert!(allowed(Kind::Idea, "graine", "promue", true));
     }
 
     #[test]
     fn spec_transitions() {
         assert!(allowed(Kind::Spec, "brouillon", "validee", false));
         assert!(allowed(Kind::Spec, "validee", "en-cours", false));
+        assert!(allowed(Kind::Spec, "validee", "livree", false));
+        assert!(allowed(Kind::Spec, "en-cours", "livree", false));
         assert!(!allowed(Kind::Spec, "brouillon", "livree", false));
+        assert!(allowed(Kind::Spec, "livree", "en-cours", true));
     }
 }
