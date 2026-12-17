@@ -8,10 +8,12 @@ use crate::repo::Repo;
 use crate::vcs::Vcs;
 
 pub mod check;
+pub mod context;
 pub mod domain;
 pub mod list;
 pub mod new;
 pub mod promote;
+pub mod search;
 pub mod show;
 pub mod status;
 

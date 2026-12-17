@@ -1,8 +1,10 @@
 mod cli;
 mod commands;
+mod context;
 mod frontmatter;
 mod model;
 mod repo;
+mod search;
 mod slug;
 mod vcs;
 
@@ -66,8 +68,14 @@ fn run() -> Result<()> {
             let repo = Repo::open(cli.root.as_deref())?;
             check::run(&repo, json)
         }
-        Cmd::Context { .. } => anyhow::bail!("`corpus context` est implémenté à la task 3"),
-        Cmd::Search { .. } => anyhow::bail!("`corpus search` est implémenté à la task 3"),
+        Cmd::Context { target, here, json } => {
+            let repo = Repo::open(cli.root.as_deref())?;
+            commands::context::run(&repo, target.as_deref(), here, json)
+        }
+        Cmd::Search { termes, json } => {
+            let repo = Repo::open(cli.root.as_deref())?;
+            commands::search::run(&repo, &termes, json)
+        }
         Cmd::Mcp => anyhow::bail!("`corpus mcp` est implémenté à la task 4"),
         Cmd::Status {
             reference,

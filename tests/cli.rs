@@ -982,3 +982,271 @@ fn new_fetches_before_checking_behind() {
     let _ = std::fs::remove_dir_all(&origin);
     let _ = std::fs::remove_dir_all(&other);
 }
+
+fn set_origin(f: &Fixture, url: &str) {
+    run(&f.dir, "git", &["remote", "add", "origin", url]);
+}
+
+#[test]
+fn context_here_excludes_doc_bodies() {
+    let f = Fixture::new("git");
+    set_origin(&f, "git@github.com:Logik-Dev/nixos-config.git");
+    f.write(
+        "docs/projects/nixos-config/guide.md",
+        "---\nprojet: nixos-config\nresume: Guide du projet\n---\n\n# Guide\n\nMARQUEUR-CORPS-INTERDIT\n",
+    );
+    write_mkdocs(
+        &f,
+        &[
+            "index.md",
+            "shared/conventions.md",
+            "projects/nixos-config/guide.md",
+        ],
+    );
+    let out = f.corpus(&["context", "--here"]);
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains("projects/nixos-config/project.md"),
+        "stdout: {stdout}"
+    );
+    assert!(stdout.contains("Projet principal."), "stdout: {stdout}");
+    assert!(
+        stdout.contains("docs/shared/conventions.md"),
+        "stdout: {stdout}"
+    );
+    assert!(
+        stdout.contains("Conventions de rédaction du corpus"),
+        "stdout: {stdout}"
+    );
+    assert!(
+        stdout.contains("docs/projects/nixos-config/guide.md"),
+        "stdout: {stdout}"
+    );
+    assert!(stdout.contains("Guide du projet"), "stdout: {stdout}");
+    assert!(
+        !stdout.contains("MARQUEUR-CORPS-INTERDIT"),
+        "corps de doc recraché: {stdout}"
+    );
+
+    let json = f.corpus(&["context", "--here", "--json"]);
+    assert!(
+        json.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&json.stderr)
+    );
+    let json_text = String::from_utf8_lossy(&json.stdout);
+    assert!(!json_text.contains("MARQUEUR-CORPS-INTERDIT"));
+    let value: serde_json::Value = serde_json::from_slice(&json.stdout).expect("json valide");
+    assert_eq!(value["projet"], "nixos-config");
+    assert!(
+        value["project_file"]
+            .as_str()
+            .unwrap()
+            .ends_with("project.md")
+    );
+    assert!(
+        value["project_summary"]
+            .as_str()
+            .unwrap()
+            .contains("Configuration Nix")
+    );
+    assert!(
+        value["rules"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["path"] == "docs/shared/conventions.md")
+    );
+    assert!(
+        value["docs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["path"] == "docs/projects/nixos-config/guide.md")
+    );
+}
+
+#[test]
+fn context_spec_includes_body_and_linked_domains() {
+    let f = Fixture::new("bare");
+    f.write(
+        "ideas/2026-12-13-hub.md",
+        &valid_idea(
+            "I-0001",
+            "promue",
+            "projet: nixos-config\nspec: projects/nixos-config/specs/2026-12-13-hub.md\n",
+        ),
+    );
+    let spec = valid_spec("S-0001", "brouillon", "domaines: [hub]\n")
+        .replace("corps spec\n", "CORPS-SPEC-COMPLET\n");
+    f.write("projects/nixos-config/specs/2026-12-13-hub.md", &spec);
+    write_domain_file(
+        &f,
+        "hub",
+        &valid_domain("hub").replace("corps\n", "CORPS-DOMAINE-HUB\n"),
+    );
+    write_domain_file(
+        &f,
+        "autre",
+        &valid_domain("autre").replace("corps\n", "CORPS-DOMAINE-NON-LIE\n"),
+    );
+    let out = f.corpus(&["context", "S-0001"]);
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("CORPS-SPEC-COMPLET"), "stdout: {stdout}");
+    assert!(stdout.contains("CORPS-DOMAINE-HUB"), "stdout: {stdout}");
+    assert!(
+        !stdout.contains("CORPS-DOMAINE-NON-LIE"),
+        "domaine non lié inclus: {stdout}"
+    );
+
+    let json = f.corpus(&["context", "S-0001", "--json"]);
+    assert!(json.status.success());
+    let value: serde_json::Value = serde_json::from_slice(&json.stdout).expect("json valide");
+    assert_eq!(value["spec"]["id"], "S-0001");
+    assert!(
+        value["spec"]["body"]
+            .as_str()
+            .unwrap()
+            .contains("CORPS-SPEC-COMPLET")
+    );
+    let bodies = value["domain_bodies"].as_array().unwrap();
+    assert_eq!(bodies.len(), 1);
+    assert_eq!(bodies[0]["app"], "hub");
+    assert!(
+        bodies[0]["body"]
+            .as_str()
+            .unwrap()
+            .contains("CORPS-DOMAINE-HUB")
+    );
+}
+
+#[test]
+fn context_unknown_project_fails_with_list() {
+    let f = Fixture::new("git");
+    seed_docs(&f);
+    let out = f.corpus(&["context", "--here"]);
+    assert!(!out.status.success());
+    let all = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(all.contains("nixos-config"), "sortie: {all}");
+    assert!(
+        all.contains("S-0001") || all.contains("I-0001"),
+        "sortie: {all}"
+    );
+
+    let out = f.corpus(&["context", "inconnu"]);
+    assert!(!out.status.success());
+    let all = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(all.contains("nixos-config"), "sortie: {all}");
+    assert!(
+        all.contains("S-0001") || all.contains("I-0001"),
+        "sortie: {all}"
+    );
+}
+
+#[test]
+fn search_matches_title_and_body_case_insensitively() {
+    let f = Fixture::new("bare");
+    f.write(
+        "docs/shared/titre.md",
+        "---\nprojet: shared\nresume: Un résumé anodin\ntitre: Guide du CERVEAU\n---\n\n# Guide\n\nRien.\n",
+    );
+    f.write(
+        "docs/shared/resume.md",
+        "---\nprojet: shared\nresume: Un résumé avec cerveau\n---\n\n# Autre\n\nRien.\n",
+    );
+    f.write(
+        "docs/shared/corps.md",
+        "---\nprojet: shared\nresume: Résumé banal\n---\n\n# Corps\n\nTexte avec Le CeRvEaU.\n",
+    );
+    f.write(
+        "ideas/2026-12-13-idee.md",
+        &valid_idea("I-0001", "graine", "").replace("Hub d'idées", "Une idée cerveau"),
+    );
+    f.write(
+        "projects/nixos-config/specs/2026-12-13-spec.md",
+        &valid_spec("S-0001", "brouillon", "").replace("corps spec\n", "corps avec cerveau\n"),
+    );
+    write_domain_file(
+        &f,
+        "hub",
+        &valid_domain("hub").replace("corps\n", "domaine cerveau\n"),
+    );
+
+    let out = f.corpus(&["search", "MoTcLe"]);
+    assert!(out.status.success());
+    let _ = out; // ce terme ne doit rien matcher, vérifié ci-dessous
+    let out = f.corpus(&["search", "CeRvEaU"]);
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    for path in [
+        "docs/shared/titre.md",
+        "docs/shared/resume.md",
+        "docs/shared/corps.md",
+        "ideas/2026-12-13-idee.md",
+        "projects/nixos-config/specs/2026-12-13-spec.md",
+        "projects/nixos-config/domains/hub.md",
+    ] {
+        assert!(stdout.contains(path), "chemin {path} absent: {stdout}");
+    }
+    assert!(
+        stdout.contains("docs/shared/titre.md — Un résumé anodin"),
+        "stdout: {stdout}"
+    );
+    assert!(
+        !stdout.contains("docs/shared/conventions.md"),
+        "stdout: {stdout}"
+    );
+
+    let out = f.corpus(&["search", "MoTcLe"]);
+    assert!(out.status.success());
+    assert!(
+        !String::from_utf8_lossy(&out.stdout).contains(".md"),
+        "stdout: {:?}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+
+    let json = f.corpus(&["search", "cerveau", "--json"]);
+    assert!(json.status.success());
+    let value: serde_json::Value = serde_json::from_slice(&json.stdout).expect("json valide");
+    let hits = value.as_array().expect("tableau");
+    assert_eq!(hits.len(), 6, "hits: {value}");
+    let kinds: std::collections::BTreeSet<&str> = hits
+        .iter()
+        .map(|hit| hit["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds.len(), 4, "kinds: {kinds:?}");
+    let doc = hits
+        .iter()
+        .find(|hit| hit["path"] == "docs/shared/titre.md")
+        .unwrap();
+    assert_eq!(doc["titre"], "Guide du CERVEAU");
+    assert_eq!(doc["resume"], "Un résumé anodin");
+    let idea = hits
+        .iter()
+        .find(|hit| hit["path"] == "ideas/2026-12-13-idee.md")
+        .unwrap();
+    assert_eq!(idea["id"], "I-0001");
+    assert_eq!(idea["titre"], "Une idée cerveau");
+}
